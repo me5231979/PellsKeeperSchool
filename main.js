@@ -52,6 +52,20 @@
   const ptGrid = $('[data-pt-grid]');
   const LEVELS = { elementary: 'Elementary', middle: 'Middle school', high: 'High school', all: 'All levels' };
   if (pt && ptGrid) {
+    // Dates: each day gets its date from weekStart (the Monday), e.g. "Monday" + "11/23"
+    const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    const start = pt.weekStart ? new Date(`${pt.weekStart}T12:00:00`) : null;
+    const dateOf = (dayName) => {
+      const i = DAYS.indexOf(String(dayName).toLowerCase());
+      if (!start || i < 0) return null;
+      const d = new Date(start); d.setDate(d.getDate() + i); return d;
+    };
+    const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+    if (!pt.weekOf && start) {
+      const end = new Date(start); end.setDate(end.getDate() + 6);
+      const mon = (d) => d.toLocaleDateString('en-US', { month: 'short' });
+      pt.weekOf = `${mon(start)} ${start.getDate()} – ${mon(end) === mon(start) ? '' : mon(end) + ' '}${end.getDate()}`;
+    }
     const statusOf = (s) => {
       if (s.booked) return { cls: 'pill-booked', text: 'Booked' };
       if (s.spots === 1) return { cls: 'pill-few', text: '1 spot left' };
@@ -82,7 +96,7 @@
     ptGrid.innerHTML = pt.days.map((d, di) => `
       <article class="pt-day" data-pt-day>
         <header>
-          <h3>${esc(d.day)}</h3>
+          <h3>${esc(d.day)}${dateOf(d.day) ? ` <span class="pt-date">${md(dateOf(d.day))}</span>` : ''}</h3>
 ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg><span>${placeHTML(d.location)}</span></p>` : ''}
         </header>
         <div class="pt-body">
@@ -144,7 +158,8 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
     const message = () => {
       const f = form.elements;
       const val = (k) => f[k].value.trim();
-      const what = `${current.d.day} ${current.s.time} – ${current.name}`;
+      const dd = dateOf(current.d.day);
+      const what = `${current.d.day}${dd ? ` ${md(dd)}` : ''} ${current.s.time} – ${current.name}`;
       const body = [
         `Hi Laurie, I'd like to ${current.waitlist ? 'join the waitlist for' : 'book'} ${what}${pt.weekOf ? ` (week of ${pt.weekOf})` : ''}.`,
         '',
@@ -166,7 +181,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       current = { d, s, waitlist: w === 'w', name: s.label || LEVELS[s.level] };
       opener = btn;
       $('[data-book-kind]').textContent = current.waitlist ? 'Join the waitlist' : 'Request a session';
-      $('[data-book-title]').textContent = `${d.day} · ${s.time}`;
+      $('[data-book-title]').textContent = `${d.day}${dateOf(d.day) ? ` ${md(dateOf(d.day))}` : ''} · ${s.time}`;
       $('[data-book-sub]').textContent = `${current.name} · ${d.location}`;
       Object.keys(required).forEach((id) => { $('#' + id + '-err').hidden = true; $('#' + id).removeAttribute('aria-invalid'); });
       status.textContent = '';
