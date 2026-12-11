@@ -18,7 +18,7 @@
     A day off: sessions: [] with a note, e.g. "No sessions this Saturday."
 */
 window.PRIVATE_SESSIONS = {
-  weekStart: "2026-11-23", // the Monday of this schedule's week (YYYY-MM-DD). Each day shows its date, e.g. "Mon 11/23".
+  weekStart: "2026-11-23", // the Monday of this schedule's week (YYYY-MM-DD). Each day shows its date, e.g. "Monday 11/23". Change this every week.
   weekOf: "", // optional label override, e.g. "Nov 23 – 29". Leave "" to build it from weekStart.
   email: "pellsgkschool@gmail.com",
   phone: "+19083387026",          // used by the Text Laurie button
