@@ -36,6 +36,8 @@ The person asking for changes is usually Laurie, who is not a developer. Keep re
 - Every Register button links to the ACTIVE registration URL already used on the page. There is no on-site sign-up.
 
 **Testimonials, FAQ, About**: edit the matching section in `index.html`. Keep quotes in the family's own words.
+- The FAQ is also copied into the `FAQPage` block in the `<head>` structured data. When you add, remove or reword an FAQ, make the same change there, word for word.
+- If camp locations, ages or the site's sections change, update `llms.txt` to match.
 
 ## Rules
 

@@ -31,24 +31,126 @@
   <link rel="preload" as="image" href="assets/img/team-2025.webp" imagesrcset="assets/img/team-2025-800.webp 800w, assets/img/team-2025.webp 1600w" imagesizes="100vw">
   <link rel="stylesheet" href="styles.css">
 
-  <!-- Business details for Google. Camp events are added from the camp cards by main.js. -->
+  <!-- Business, website and FAQ details for Google and AI search. Camp events are added from the camp cards by main.js.
+       If you edit the FAQ section below, update the matching FAQPage answers here to the same words. -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "SportsActivityLocation",
-    "@id": "https://pellskeeperschool.com/#school",
-    "name": "Pells Keeper School",
-    "description": "Goalkeeper-only soccer camps and private training for keepers ages 8 through high school.",
-    "url": "https://pellskeeperschool.com/",
-    "logo": "https://pellskeeperschool.com/assets/img/icon-512.png",
-    "image": "https://pellskeeperschool.com/assets/img/og-image.jpg",
-    "email": "pellsgkschool@gmail.com",
-    "telephone": "+1-908-338-7026",
-    "foundingDate": "2007",
-    "founder": { "@type": "Person", "name": "Laurie Pells George" },
-    "address": { "@type": "PostalAddress", "addressLocality": "Ellicott City", "addressRegion": "MD", "addressCountry": "US" },
-    "areaServed": "Howard County, Maryland",
-    "sameAs": ["https://www.instagram.com/pellsgkschool/"]
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://pellskeeperschool.com/#website",
+        "name": "Pells Keeper School",
+        "url": "https://pellskeeperschool.com/",
+        "publisher": {
+          "@id": "https://pellskeeperschool.com/#school"
+        }
+      },
+      {
+        "@type": "SportsActivityLocation",
+        "@id": "https://pellskeeperschool.com/#school",
+        "name": "Pells Keeper School",
+        "description": "Goalkeeper-only soccer camps and private training for keepers ages 8 through high school.",
+        "url": "https://pellskeeperschool.com/",
+        "logo": "https://pellskeeperschool.com/assets/img/icon-512.png",
+        "image": "https://pellskeeperschool.com/assets/img/og-image.jpg",
+        "email": "pellsgkschool@gmail.com",
+        "telephone": "+1-908-338-7026",
+        "foundingDate": "2007",
+        "founder": {
+          "@type": "Person",
+          "name": "Laurie Pells George"
+        },
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Ellicott City",
+          "addressRegion": "MD",
+          "addressCountry": "US"
+        },
+        "areaServed": "Howard County, Maryland",
+        "sameAs": [
+          "https://www.instagram.com/pellsgkschool/"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://pellskeeperschool.com/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does my child need goalkeeper experience?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not for most camps. We group keepers by skill level, so beginners and experienced keepers each train at the right pace. Winter Boot Camp is for experienced keepers in grade 8 and up."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Who coaches the camps?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Camps are directed by Laurie Pells George. She is a U.S. Youth National Team goalkeeper coach and a former pro keeper. Her staff are current and former college goalkeepers with years of coaching experience."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How big are the groups?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "5–6 keepers per coach-led group, sorted by skill level."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do you offer private training?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. See this week’s private sessions. To book, or for something not listed, email pellsgkschool@gmail.com with your keeper’s age and level, and we’ll reply with availability and pricing. You can also message us on Instagram."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What should my keeper bring?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A ball, goalkeeper gloves, cleats, a full water bottle, and sunscreen. For full-day camps, pack a bagged lunch."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What ages do you coach?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Keepers from age 8 through high school. Each camp card lists its own age and grade range."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where are camps held?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Camps are at Covenant Park in Ellicott City (outdoors) and Sports World in Columbia (indoors), both in Howard County, Maryland. Each camp card shows its location."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How much do camps cost?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "This season’s half-day camps are $155 and full-day camps are $215. Each camp card shows its price, and ACTIVE shows the final total when you register."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I register?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "All camps register online through ACTIVE. Open camp registration. Pick a camp, choose your session, and check out there."
+            }
+          }
+        ]
+      }
+    ]
   }
   </script>
 </head>
@@ -479,6 +581,18 @@
           <details>
             <summary>What should my keeper bring?</summary>
             <p>A ball, goalkeeper gloves, cleats, a full water bottle, and sunscreen. For full-day camps, pack a bagged lunch.</p>
+          </details>
+          <details>
+            <summary>What ages do you coach?</summary>
+            <p>Keepers from age 8 through high school. Each camp card lists its own age and grade range.</p>
+          </details>
+          <details>
+            <summary>Where are camps held?</summary>
+            <p>Camps are at Covenant Park in Ellicott City (outdoors) and Sports World in Columbia (indoors), both in Howard County, Maryland. Each camp card shows its location.</p>
+          </details>
+          <details>
+            <summary>How much do camps cost?</summary>
+            <p>This season’s half-day camps are $155 and full-day camps are $215. Each camp card shows its price, and ACTIVE shows the final total when you register.</p>
           </details>
           <details>
             <summary>How do I register?</summary>

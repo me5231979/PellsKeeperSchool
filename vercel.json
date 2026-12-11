@@ -1,5 +1,13 @@
 {
   "cleanUrls": true,
+  "redirects": [
+    { "source": "/(boot-camp|schools-out|camps|camps-winter-break|camps-holiday|camps-summer|huff-to-stuff)(\\.html)?", "destination": "/#camps", "permanent": true },
+    { "source": "/(training)(\\.html)?", "destination": "/#training", "permanent": true },
+    { "source": "/(our-history)(\\.html)?", "destination": "/#about", "permanent": true },
+    { "source": "/(testimonials)(\\.html)?", "destination": "/#testimonials", "permanent": true },
+    { "source": "/(contact)(\\.html)?", "destination": "/#contact", "permanent": true },
+    { "source": "/(gear|video|gallery|sponsors)(\\.html)?", "destination": "/", "permanent": true }
+  ],
   "headers": [
     {
       "source": "/(.*)",
