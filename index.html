@@ -557,13 +557,30 @@
         </div>
         <div class="field-row">
           <div class="field">
-            <label for="b-age">Age or grade</label>
-            <input id="b-age" name="age">
+            <label for="b-age">Keeper’s age</label>
+            <input id="b-age" name="age" type="number" inputmode="numeric" min="5" max="25" placeholder="e.g. 12">
           </div>
           <div class="field">
-            <label for="b-team">Team &amp; level <span class="opt">(optional)</span></label>
-            <input id="b-team" name="team">
+            <label for="b-grade">Grade in school</label>
+            <select id="b-grade" name="grade">
+              <option value="">Choose grade</option>
+              <option>3rd grade</option>
+              <option>4th grade</option>
+              <option>5th grade</option>
+              <option>6th grade</option>
+              <option>7th grade</option>
+              <option>8th grade</option>
+              <option>9th grade</option>
+              <option>10th grade</option>
+              <option>11th grade</option>
+              <option>12th grade</option>
+              <option>College</option>
+            </select>
           </div>
+        </div>
+        <div class="field">
+          <label for="b-team">Team &amp; level <span class="opt">(optional)</span></label>
+          <input id="b-team" name="team">
         </div>
       </div>
       <p class="sheet-label">Send your request</p>

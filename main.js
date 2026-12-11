@@ -149,7 +149,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
 
     // Remember the parent's details on this device so repeat requests are quick
     const KEY = 'pks-booking';
-    const FIELDS = ['parent', 'phone', 'keeper', 'age', 'team'];
+    const FIELDS = ['parent', 'phone', 'keeper', 'age', 'grade', 'team'];
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
       FIELDS.forEach((k) => { if (saved[k]) form.elements[k].value = saved[k]; });
@@ -166,7 +166,8 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
         `Parent: ${val('parent')}`,
         `Phone: ${val('phone')}`,
         `Keeper: ${val('keeper')}`,
-        val('age') ? `Age/grade: ${val('age')}` : null,
+        val('age') ? `Age: ${val('age')}` : null,
+        val('grade') ? `Grade: ${val('grade')}` : null,
         val('team') ? `Team & level: ${val('team')}` : null,
         '',
         'Thanks!',
