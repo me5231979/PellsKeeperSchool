@@ -18,7 +18,8 @@
     A day off: sessions: [] with a note, e.g. "No sessions this Saturday."
 */
 window.PRIVATE_SESSIONS = {
-  weekOf: "", // e.g. "Oct 26 – Nov 1". Leave "" to just say "This week".
+  weekStart: "2026-12-07", // the Monday of this schedule's week (YYYY-MM-DD). Each day shows its date, e.g. "Monday 11/23". Change this every week.
+  weekOf: "", // optional label override, e.g. "Nov 23 – 29". Leave "" to build it from weekStart.
   email: "pellsgkschool@gmail.com",
   phone: "+19083387026",          // used by the Text Laurie button
   phoneDisplay: "(908) 338-7026",
@@ -26,58 +27,58 @@ window.PRIVATE_SESSIONS = {
   days: [
     {
       day: "Monday",
-      location: "Troy Hill Park",
+      location: "Troy Park",
       sessions: [
-        { time: "4pm", level: "high", spots: 3 },
-        { time: "5pm", level: "all", spots: 1 },
-        { time: "6–8pm", level: "all", label: "Evening sessions", booked: true },
+        { time: "4pm", level: "all" },
       ],
     },
     {
       day: "Tuesday",
-      location: "Troy Hill Park",
+      location: "Troy Park",
       sessions: [
-        { time: "4pm", level: "high", spots: 3 },
-        { time: "6:15pm", level: "all", label: "5th–6th grade", spots: 2, about: "This session is at Covenant Park." },
+        { time: "4pm", level: "high" },
+        { time: "6:15pm", level: "elementary", booked: true, waitlist: true, about: "This session is at SAC." },
       ],
     },
     {
       day: "Wednesday",
-      location: "Troy Hill Park",
+      location: "Troy Park",
       sessions: [
-        { time: "4pm", level: "middle", spots: 1 },
-        { time: "5pm", level: "middle", spots: 1 },
+        { time: "4pm", level: "middle" },
       ],
     },
     {
       day: "Thursday",
-      location: "Troy Hill Park",
+      location: "Troy Park",
       sessions: [
-        { time: "4pm", level: "high", spots: 3 },
-        { time: "5pm", level: "elementary", tag: "Lights permitting" },
+        { time: "4pm", level: "high" },
       ],
     },
     {
       day: "Friday",
-      location: "Troy Hill Park",
-      note: "No afternoon sessions this Friday.",
+      location: "Troy Park",
       sessions: [
-        { time: "10:30am", level: "middle", tag: "If school is off" },
+        { time: "4pm", level: "high" },
       ],
     },
     {
       day: "Saturday",
-      location: "",
-      note: "No sessions this Saturday.",
-      sessions: [],
+      location: "Covenant Park",
+      sessions: [
+        { time: "8am", level: "elementary" },
+        { time: "9am", level: "middle", spots: 3 },
+        { time: "10am", level: "high" },
+        { time: "11am", level: "high" },
+      ],
     },
     {
       day: "Sunday",
-      location: "Troy Hill Park or Blandair Park",
-      note: "Afternoon sessions only this Sunday.",
+      location: "Covenant Park",
       sessions: [
-        { time: "3pm", level: "all" },
-        { time: "4pm", level: "all" },
+        { time: "8am", level: "elementary" },
+        { time: "9am", level: "middle", spots: 3 },
+        { time: "10am", level: "high" },
+        { time: "11am", level: "high" },
       ],
     },
   ],

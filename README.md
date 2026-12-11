@@ -13,7 +13,7 @@ Preview by opening `index.html`, or run `python3 -m http.server`.
 
 Edit **`private-sessions.js`**. The schedule on the site is built from it, so there's no HTML to touch.
 
-1. Set `weekOf` (e.g. `"Nov 2 – 8"`).
+1. Set `weekStart` to that week's Monday (e.g. `"2026-12-14"`). Every day shows its date from it, and the "Week of" label builds itself. Only set `weekOf` to override that label.
 2. For each day, set the `location` and list the `sessions`.
 3. For each session, set the `time` and the `level` (`elementary`, `middle`, `high` or `all`). Then add whichever of these apply:
    - `spots: 2`: shows "2 spots left"

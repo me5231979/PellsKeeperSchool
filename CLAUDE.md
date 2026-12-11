@@ -19,7 +19,7 @@ The person asking for changes is usually Laurie, who is not a developer. Keep re
 **Private sessions** ("Tuesday 5pm is booked", "add Thursday 6pm HS, 3 spots", "new week"): edit `private-sessions.js` only. The format is documented at the top of that file.
 - `level` is one of `elementary`, `middle`, `high`, `all`.
 - Open: no extra field. Spots left: `spots: 2`. Full: `booked: true`. Full with a waitlist: `booked: true, waitlist: true`.
-- For a new week, set `weekOf` (e.g. `"Nov 2 – 8"`) and replace every day's sessions.
+- For a new week, set `weekStart` to that week's Monday (`"2026-12-14"`) and replace every day's sessions. Each day then shows its date (e.g. "Monday 12/14"), and the "Week of" label builds itself.
 - Never add coach or player names. Every private session is with Laurie.
 - Day notes go in `note`, kept short and public-facing. Leave out personal details.
 

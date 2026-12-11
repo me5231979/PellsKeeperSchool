@@ -167,6 +167,7 @@ figure { margin: 0; }
 .pt-day.is-dim { opacity: .5; }
 .pt-day header { padding: 18px 20px; border-right: 1px solid var(--line); background: #fff; }
 .pt-day h3 { font-size: 1.75rem; text-transform: uppercase; }
+.pt-date { display: block; margin-top: 2px; font: 700 1rem/1 var(--font-display); letter-spacing: .04em; color: var(--red); }
 .pt-loc { margin-top: 6px; display: flex; gap: 6px; align-items: flex-start; font-size: .8125rem; line-height: 1.4; color: var(--muted); }
 .pt-loc svg { flex: none; margin-top: 2px; fill: none; stroke: var(--red); stroke-width: 2.2; }
 .pt-body { display: grid; align-content: start; }
@@ -194,6 +195,7 @@ figure { margin: 0; }
   .pt-day { grid-template-columns: 1fr; }
   .pt-day header { border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
   .pt-day h3 { font-size: 1.375rem; }
+  .pt-date { display: inline; margin: 0 0 0 6px; }
   .pt-loc { margin-top: 0; }
   .pt-session { grid-template-columns: 52px 1fr auto; grid-template-areas: "time info action" "time status action"; gap: 4px 12px; padding: 12px 16px; }
   .pt-time { grid-area: time; align-self: start; padding-top: 2px; }
@@ -236,6 +238,9 @@ figure { margin: 0; }
 @media (max-width: 860px) { .coach { grid-template-columns: 1fr; } .coach-media { margin-bottom: 24px; } }
 
 /* Philosophy extras */
+.season { margin-top: 24px; padding: 18px 20px; border-left: 4px solid var(--gold); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: rgba(244,180,0,.08); }
+.season-kicker { font: 700 1.5rem/1.1 var(--font-display); text-transform: uppercase; color: var(--gold); letter-spacing: .01em; }
+.season p:not(.season-kicker) { margin-top: 8px; color: rgba(255,255,255,.85); }
 .pillars { margin-top: 28px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.12); color: rgba(255,255,255,.72); }
 .split-media { display: grid; gap: 16px; }
 
