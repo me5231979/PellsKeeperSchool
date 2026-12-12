@@ -50,7 +50,11 @@
   // ---------- Private training schedule (data in private-sessions.js) ----------
   const pt = window.PRIVATE_SESSIONS;
   const ptGrid = $('[data-pt-grid]');
-  const LEVELS = { elementary: 'Elementary', middle: 'Middle school', high: 'High school', all: 'All levels' };
+  // Training groups (see the Training groups panel). Old school-level names still work.
+  const LEVELS = { yellow: 'Yellow · Learning', red: 'Red · Growing', black: 'Black · Perfecting', all: 'All levels' };
+  const ALIAS = { elementary: 'yellow', middle: 'red', high: 'black' };
+  const lvl = (s) => ALIAS[s.level] || s.level;
+  const dot = (key) => (key === 'all' ? '' : `<span class="lvl-dot lvl-${key}" aria-hidden="true"></span>`);
   if (pt && ptGrid) {
     // Dates: each day gets its date from weekStart (the Monday), e.g. "Monday" + "11/23"
     const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -77,15 +81,16 @@
       `<a href="${mapUrl(`${p}, Howard County, MD`)}" target="_blank" rel="noopener">${esc(p)}<span class="sr-only"> (opens map)</span></a>`).join(' or '));
     const row = (d, di, s, si) => {
       const st = statusOf(s);
-      const name = s.label || LEVELS[s.level];
-      const meta = [s.label && s.level !== 'all' ? LEVELS[s.level] : '', s.price || ''].filter(Boolean).join(' · ');
+      const key = lvl(s);
+      const name = s.label || LEVELS[key];
+      const meta = [s.label && key !== 'all' ? LEVELS[key] : '', s.price || ''].filter(Boolean).join(' · ');
       let action = '';
       if (s.booked && s.waitlist) action = `<button class="btn btn-line" type="button" data-req="${di}:${si}:w">Waitlist<span class="sr-only"> for ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
       else if (!s.booked) action = `<button class="btn btn-line btn-line-red" type="button" data-req="${di}:${si}">Request<span class="sr-only"> ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
-      return `<li class="pt-session${s.booked ? ' is-booked' : ''}${s.about ? ' is-special' : ''}" data-level="${s.level}">
+      return `<li class="pt-session${s.booked ? ' is-booked' : ''}${s.about ? ' is-special' : ''}" data-level="${key}">
         <p class="pt-time">${esc(s.time)}</p>
         <div class="pt-info">
-          <p class="pt-name">${esc(name)}${s.tag ? ` <span class="tag tag-gold">${esc(s.tag)}</span>` : ''}</p>
+          <p class="pt-name">${dot(key)}${esc(name)}${s.tag ? ` <span class="tag tag-gold">${esc(s.tag)}</span>` : ''}</p>
           ${meta ? `<p class="pt-meta">${esc(meta)}</p>` : ''}
           ${s.about ? `<p class="pt-about">${esc(s.about)}</p>` : ''}
         </div>
@@ -179,7 +184,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       const [di, si, w] = btn.dataset.req.split(':');
       const d = pt.days[+di];
       const s = d.sessions[+si];
-      current = { d, s, waitlist: w === 'w', name: s.label || LEVELS[s.level] };
+      current = { d, s, waitlist: w === 'w', name: s.label || LEVELS[lvl(s)] };
       opener = btn;
       $('[data-book-kind]').textContent = current.waitlist ? 'Join the waitlist' : 'Request a session';
       $('[data-book-title]').textContent = `${d.day}${dateOf(d.day) ? ` ${md(dateOf(d.day))}` : ''} · ${s.time}`;
