@@ -143,6 +143,12 @@ figure { margin: 0; }
 .empty { padding: 32px; text-align: center; color: var(--muted); background: var(--mist); border-radius: var(--radius); }
 
 /* ===== Private training ===== */
+.lvl-dot { display: inline-block; flex: none; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; vertical-align: -1px; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(14,15,18,.18); }
+.lvl-yellow { background: var(--gold); }
+.lvl-red { background: var(--red); }
+.lvl-black { background: var(--ink); }
+.chip.is-active .lvl-dot { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 2.5px rgba(255,255,255,.6); }
+
 .tg { margin-bottom: 32px; padding: clamp(20px, 3vw, 28px); background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .tg-title { font-size: 1.75rem; text-transform: uppercase; }
 .tg-skills { margin-top: 8px; color: var(--text); }

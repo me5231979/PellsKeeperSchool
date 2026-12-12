@@ -5,7 +5,7 @@
 
   Each session:
     time:   "4pm"
-    level:  "elementary" | "middle" | "high" | "all"
+    level:  "yellow" | "red" | "black" | "all"   (training groups; elementary/middle/high still work)
     label:  optional — replaces the level name (e.g. "HS juniors & seniors")
     spots:  number of spots left (e.g. 2). Leave out if just "open".
     booked: true when full. Add  waitlist: true  to offer a waitlist.
@@ -36,49 +36,49 @@ window.PRIVATE_SESSIONS = {
       day: "Tuesday",
       location: "Troy Park",
       sessions: [
-        { time: "4pm", level: "high" },
-        { time: "6:15pm", level: "elementary", booked: true, waitlist: true, about: "This session is at SAC." },
+        { time: "4pm", level: "black" },
+        { time: "6:15pm", level: "yellow", booked: true, waitlist: true, about: "This session is at SAC." },
       ],
     },
     {
       day: "Wednesday",
       location: "Troy Park",
       sessions: [
-        { time: "4pm", level: "middle" },
+        { time: "4pm", level: "red" },
       ],
     },
     {
       day: "Thursday",
       location: "Troy Park",
       sessions: [
-        { time: "4pm", level: "high" },
+        { time: "4pm", level: "black" },
       ],
     },
     {
       day: "Friday",
       location: "Troy Park",
       sessions: [
-        { time: "4pm", level: "high" },
+        { time: "4pm", level: "black" },
       ],
     },
     {
       day: "Saturday",
       location: "Covenant Park",
       sessions: [
-        { time: "8am", level: "elementary" },
-        { time: "9am", level: "middle", spots: 3 },
-        { time: "10am", level: "high" },
-        { time: "11am", level: "high" },
+        { time: "8am", level: "yellow" },
+        { time: "9am", level: "red", spots: 3 },
+        { time: "10am", level: "black" },
+        { time: "11am", level: "black" },
       ],
     },
     {
       day: "Sunday",
       location: "Covenant Park",
       sessions: [
-        { time: "8am", level: "elementary" },
-        { time: "9am", level: "middle", spots: 3 },
-        { time: "10am", level: "high" },
-        { time: "11am", level: "high" },
+        { time: "8am", level: "yellow" },
+        { time: "9am", level: "red", spots: 3 },
+        { time: "10am", level: "black" },
+        { time: "11am", level: "black" },
       ],
     },
   ],
