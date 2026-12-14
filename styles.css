@@ -116,6 +116,8 @@ figure { margin: 0; }
 .chip { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--text); font: 600 .9375rem/1 var(--font-body); cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; }
 .chip:hover { border-color: var(--ink); }
 .chip.is-active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip-grades { font-size: .8125rem; font-weight: 500; color: var(--muted, #5B6170); margin-left: 4px; }
+.chip.is-active .chip-grades { color: rgba(255,255,255,.8); }
 
 .camp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 20px; }
 .camp { display: flex; flex-direction: column; gap: 16px; padding: 24px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); transition: transform .2s var(--ease), box-shadow .2s; }
