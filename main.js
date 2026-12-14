@@ -51,7 +51,7 @@
   const pt = window.PRIVATE_SESSIONS;
   const ptGrid = $('[data-pt-grid]');
   // Training groups (see the Training groups panel). Old school-level names still work.
-  const LEVELS = { yellow: 'Yellow · Learning', red: 'Red · Growing', black: 'Black · Perfecting', all: 'All levels' };
+  const LEVELS = { yellow: 'Yellow · Learning · Gr. 3–5', red: 'Red · Growing · Gr. 6–8', black: 'Black · Perfecting · Gr. 9–12', all: 'All levels' };
   const ALIAS = { elementary: 'yellow', middle: 'red', high: 'black' };
   const lvl = (s) => ALIAS[s.level] || s.level;
   const dot = (key) => (key === 'all' ? '' : `<span class="lvl-dot lvl-${key}" aria-hidden="true"></span>`);
