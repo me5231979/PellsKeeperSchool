@@ -65,6 +65,9 @@
       const d = new Date(start); d.setDate(d.getDate() + i); return d;
     };
     const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+    // Days that have passed (Eastern time) come off the schedule. Without a weekStart nothing is hidden.
+    const schoolToday = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const isOver = (d) => { const x = dateOf(d.day); return !!x && localISO(x) < schoolToday; };
     if (!pt.weekOf && start) {
       const end = new Date(start); end.setDate(end.getDate() + 6);
       const mon = (d) => d.toLocaleDateString('en-US', { month: 'short' });
@@ -98,7 +101,7 @@
         <div class="pt-action">${action}</div>
       </li>`;
     };
-    ptGrid.innerHTML = pt.days.map((d, di) => `
+    ptGrid.innerHTML = pt.days.map((d, di) => (isOver(d) ? '' : `
       <article class="pt-day" data-pt-day>
         <header>
           <h3>${esc(d.day)}${dateOf(d.day) ? ` <span class="pt-date">${md(dateOf(d.day))}</span>` : ''}</h3>
@@ -109,8 +112,13 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
           <p class="pt-empty" hidden>No sessions for this level this day.</p>
           ${d.note ? `<p class="pt-daynote">${esc(d.note)}</p>` : ''}
         </div>
-      </article>`).join('');
+      </article>`)).join('');
     const weekEl = $('[data-pt-week]');
+    if (pt.days.every(isOver)) {
+      // The posted week is over: ask for this week's times instead of offering old ones
+      $$('[data-pt-posted]').forEach((el) => { el.hidden = true; });
+      $('[data-pt-ask]').hidden = false;
+    }
     if (pt.weekOf) weekEl.textContent = `Week of ${pt.weekOf}`; else weekEl.hidden = true;
 
     const levelChips = $$('[data-level]', $('#private .filters'));
@@ -188,7 +196,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       opener = btn;
       $('[data-book-kind]').textContent = current.waitlist ? 'Join the waitlist' : 'Request a session';
       $('[data-book-title]').textContent = `${d.day}${dateOf(d.day) ? ` ${md(dateOf(d.day))}` : ''} · ${s.time}`;
-      $('[data-book-sub]').textContent = `${current.name} · ${d.location}`;
+      $('[data-book-sub]').textContent = `${current.name} · ${s.location || d.location}`;
       Object.keys(required).forEach((id) => { $('#' + id + '-err').hidden = true; $('#' + id).removeAttribute('aria-invalid'); });
       status.textContent = '';
       if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');

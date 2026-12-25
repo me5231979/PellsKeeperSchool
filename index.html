@@ -275,7 +275,7 @@
           <p class="tg-note">Grade ranges are a starting point, not a rule. Every keeper develops on their own timeline. Coach Laurie places each keeper in the group where they will grow the most, so some keepers train in a color outside their grade range. Placement can change at any time as keepers develop.</p>
         </div>
 
-        <div class="pt-bar">
+        <div class="pt-bar" data-pt-posted>
           <div class="filters" role="group" aria-label="Filter sessions by training group">
             <button class="chip is-active" aria-pressed="true" data-level="all">All levels</button>
             <button class="chip" aria-pressed="false" data-level="yellow"><span class="lvl-dot lvl-yellow" aria-hidden="true"></span>Yellow <small class="chip-grades">Gr. 3–5</small></button>
@@ -285,13 +285,13 @@
           <p class="pt-week" data-pt-week>This week</p>
         </div>
 
-        <ul class="pt-legend" aria-label="Status key">
+        <ul class="pt-legend" data-pt-posted aria-label="Status key">
           <li><span class="pill pill-open">Open</span>Spots available</li>
           <li><span class="pill pill-few">2 spots</span>Almost full</li>
           <li><span class="pill pill-booked">Booked</span>Full</li>
         </ul>
 
-        <p class="pt-disclaimer">
+        <p class="pt-disclaimer" data-pt-posted>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
           <span>We update availability as often as we can, but it isn’t live. Spots can fill between updates, so we’ll confirm your session by email or text before it’s booked.</span>
         </p>
@@ -304,7 +304,16 @@
           </div>
         </div>
 
-        <div class="pt-grid" data-pt-grid aria-live="polite">
+        <div class="pt-ask" data-pt-ask hidden>
+          <h3>Ask for this week’s times</h3>
+          <p>This week’s schedule isn’t posted yet. Text or email Laurie to find out what’s open.</p>
+          <div class="pt-ask-actions">
+            <a class="btn btn-red" href="sms:+19083387026?&amp;body=Hi%20Laurie%2C%20what%20private%20training%20times%20are%20open%20this%20week%3F">Text Laurie</a>
+            <a class="btn btn-ghost-dark" href="mailto:pellsgkschool@gmail.com?subject=This%20week%27s%20private%20training%20times&amp;body=Hi%20Laurie%2C%0A%0AWhat%20times%20are%20open%20this%20week%3F%0A%0AParent%20name%3A%0ABest%20phone%20number%20%28call%2Ftext%29%3A%0AKeeper%27s%20name%3A%0AAge%20%2F%20grade%3A%0ATeam%20%26%20level%3A%0A%0AThanks%21">Email Laurie</a>
+          </div>
+        </div>
+
+        <div class="pt-grid" data-pt-posted data-pt-grid aria-live="polite">
           <noscript><p>Turn on JavaScript to see this week’s sessions, or email pellsgkschool@gmail.com.</p></noscript>
         </div>
 

@@ -11,10 +11,13 @@
     booked: true when full. Add  waitlist: true  to offer a waitlist.
     price:  optional — "$30"
     tag:    optional — short badge, e.g. "Ending soon"
+    location: optional — only when this session is somewhere other than the day's location (e.g. "SAC")
     about:  optional — longer description (shows under the session)
 
   Day:
     day, location ("" for a day off), note (optional), sessions: [ ... ]
+    Days that have passed come off the site by themselves. When the whole week has passed, the site
+    shows "Ask for this week's times" until weekStart is changed.
     A day off: sessions: [] with a note, e.g. "No sessions this Saturday."
 */
 window.PRIVATE_SESSIONS = {
@@ -37,7 +40,7 @@ window.PRIVATE_SESSIONS = {
       location: "Troy Park",
       sessions: [
         { time: "4pm", level: "black" },
-        { time: "6:15pm", level: "yellow", booked: true, waitlist: true, about: "This session is at SAC." },
+        { time: "6:15pm", level: "yellow", booked: true, waitlist: true, location: "SAC", about: "This session is at SAC." },
       ],
     },
     {

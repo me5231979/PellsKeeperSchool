@@ -42,7 +42,11 @@ figure { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: 16px; top: -60px; z-index: 100; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 8px; }
 .skip:focus { top: 12px; }
-:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
+/* Focus ring: dark on light backgrounds, gold on dark ones, white on red. Each is at least 3:1. */
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+.hero :focus-visible, .strip :focus-visible, .section-dark :focus-visible, .pt-note :focus-visible, .footer :focus-visible { outline-color: var(--gold); }
+.section-red :focus-visible { outline-color: #fff; }
+.section-red .cta-card :focus-visible { outline-color: var(--ink); }
 
 .wrap { width: min(1200px, 100% - 32px); margin-inline: auto; }
 .narrow { width: min(780px, 100% - 32px); }
@@ -187,6 +191,10 @@ figure { margin: 0; }
 .pt-contact-actions .btn { min-height: 44px; }
 .pt-contact-actions svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 600px) { .pt-contact-actions { width: 100%; } .pt-contact-actions .btn { flex: 1; } }
+[data-pt-posted][hidden], .pt-ask[hidden] { display: none; }
+.pt-ask { padding: clamp(24px, 4vw, 36px); border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow); }
+.pt-ask p { margin-top: 10px; max-width: 60ch; }
+.pt-ask-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .pt-grid { display: grid; gap: 12px; }
 .pt-day { display: grid; grid-template-columns: 200px 1fr; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; transition: opacity .2s; }
 .pt-day.is-dim { opacity: .5; }
@@ -384,7 +392,7 @@ figure { margin: 0; }
 .field label { font-weight: 600; font-size: .9375rem; color: var(--ink); }
 .opt { font-weight: 400; color: var(--muted); }
 .field input, .field select { width: 100%; min-height: 48px; padding: 12px 14px; border: 1.5px solid #CDD1D8; border-radius: var(--radius-sm); font: 400 1rem/1.4 var(--font-body); color: var(--ink); background: #fff; transition: border-color .15s, box-shadow .15s; }
-.field input:focus, .field select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(244,180,0,.45); }
+.field input:focus, .field select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
 .field [aria-invalid="true"] { border-color: var(--red-ink); }
 .error { color: var(--red-ink); font-size: .875rem; font-weight: 500; }
 .sheet-label { margin-bottom: -8px; font: 700 .75rem/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }

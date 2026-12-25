@@ -20,6 +20,8 @@ The person asking for changes is usually Laurie, who is not a developer. Keep re
 - `level` is a training group: `yellow` (Learning, typically gr. 3–5), `red` (Growing, gr. 6–8), `black` (Perfecting, gr. 9–12), or `all`. If Laurie says elementary / middle school / HS, use yellow / red / black.
 - Open: no extra field. Spots left: `spots: 2`. Full: `booked: true`. Full with a waitlist: `booked: true, waitlist: true`.
 - For a new week, set `weekStart` to that week's Monday (`"2026-12-14"`) and replace every day's sessions. Each day then shows its date (e.g. "Monday 12/14"), and the "Week of" label builds itself.
+- A session somewhere other than the day's place: add `location: "SAC"` to that session.
+- Days that have passed come off by themselves. When the whole week has passed, the site shows "Ask for this week's times" until `weekStart` changes.
 - Never add coach or player names. Every private session is with Laurie.
 - Day notes go in `note`, kept short and public-facing. Leave out personal details.
 
