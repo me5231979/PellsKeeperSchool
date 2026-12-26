@@ -265,7 +265,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
 
   // Camp details from each card: data-date, data-time "09:00-12:00", data-repeat "daily:2" | "weekly:SU:2027-03-14"
   // A weekly camp whose data-date falls on another day (Boot Camp opens on a Wednesday) gets that day as its own event,
-  // at data-first-time when that day runs at another time
+  // at data-first-time when that day runs at another time. data-swap "2027-02-14:2027-02-13" moves one week to another day
   const REG = $('#camps .camp-foot a')?.href;
   const campInfo = (card) => {
     const [t1, t2] = card.dataset.time.split('-');
@@ -278,7 +278,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       while (d.getDay() !== want) d.setDate(d.getDate() + 1);
       first = localISO(d);
     }
-    return { title: $('h3', card).textContent.trim(), first, start: card.dataset.date, end: card.dataset.end, t1, t2, f1, f2, rep, venue: card.dataset.venue, price: card.dataset.price, note: $('.camp-note', card)?.textContent.trim() || '' };
+    return { title: $('h3', card).textContent.trim(), first, start: card.dataset.date, end: card.dataset.end, t1, t2, f1, f2, rep, swap: (card.dataset.swap || '').split(':'), venue: card.dataset.venue, price: card.dataset.price, note: $('.camp-note', card)?.textContent.trim() || '' };
   };
   // Eastern time offset for a date (US DST: 2nd Sunday of March to 1st Sunday of November)
   const eastern = (iso) => {
@@ -307,10 +307,12 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
     let rrule = '';
     if (c.rep[0] === 'daily') rrule = `RRULE:FREQ=DAILY;COUNT=${c.rep[1]}`;
     if (c.rep[0] === 'weekly') rrule = `RRULE:FREQ=WEEKLY;BYDAY=${c.rep[1]};UNTIL=${c.rep[2].replace(/-/g, '')}T235959Z`;
+    if (rrule && c.swap[1]) rrule += `\r\nEXDATE;TZID=America/New_York:${stamp(c.swap[0], c.t1)}`;
     return [
       'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pells Keeper School//Camps//EN', 'CALSCALE:GREGORIAN',
       ...(c.first !== c.start ? event(c.start, c.f1, c.f2, '', '-first') : []),
       ...event(c.first, c.t1, c.t2, rrule),
+      ...(c.swap[1] ? event(c.swap[1], c.t1, c.t2, '', '-swap') : []),
       'END:VCALENDAR',
     ].filter(Boolean).join('\r\n');
   };

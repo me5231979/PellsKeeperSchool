@@ -34,6 +34,7 @@ The person asking for changes is usually Laurie, who is not a developer. Keep re
   - `data-time`: `"09:00-12:00"` (24-hour)
   - `data-first-time` (optional): the first day's hours, when that day runs at another time
   - `data-repeat` (optional): `"daily:2"` for 2 days in a row, or `"weekly:SU:2027-03-14"` for weekly until that date
+  - `data-swap` (optional): `"2027-02-14:2027-02-13"` when one weekly session moves to another day (skipped day, then new day)
   - `data-venue`: full address, used for the calendar and map
   - `data-price`: a number, e.g. `"155"`
 - Every Register button links to the ACTIVE registration URL already used on the page. There is no on-site sign-up.
