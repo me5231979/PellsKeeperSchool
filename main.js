@@ -264,6 +264,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
   applyFilter('all');
 
   // Camp details from each card: data-date, data-time "09:00-12:00", data-repeat "daily:2" | "weekly:SU:2027-03-14"
+  // A weekly camp whose data-date falls on another day (Boot Camp opens on a Wednesday) gets that day as its own event
   const REG = $('#camps .camp-foot a')?.href;
   const campInfo = (card) => {
     const [t1, t2] = card.dataset.time.split('-');
@@ -289,20 +290,26 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
   const ics = (c) => {
     const stamp = (d, t) => `${d.replace(/-/g, '')}T${t.replace(':', '')}00`;
     const text = (t) => t.replace(/[,;]/g, (ch) => `\\${ch}`);
-    let rrule = '';
-    if (c.rep[0] === 'daily') rrule = `RRULE:FREQ=DAILY;COUNT=${c.rep[1]}`;
-    if (c.rep[0] === 'weekly') rrule = `RRULE:FREQ=WEEKLY;BYDAY=${c.rep[1]};UNTIL=${c.rep[2].replace(/-/g, '')}T235959Z`;
-    return [
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pells Keeper School//Camps//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
-      `UID:${c.start}-${c.title.replace(/\W+/g, '-').toLowerCase()}@pellskeeperschool.com`,
+    const event = (first, rrule, id = '') => [
+      'BEGIN:VEVENT',
+      `UID:${c.start}-${c.title.replace(/\W+/g, '-').toLowerCase()}${id}@pellskeeperschool.com`,
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
-      `DTSTART;TZID=America/New_York:${stamp(c.first, c.t1)}`,
-      `DTEND;TZID=America/New_York:${stamp(c.first, c.t2)}`,
+      `DTSTART;TZID=America/New_York:${stamp(first, c.t1)}`,
+      `DTEND;TZID=America/New_York:${stamp(first, c.t2)}`,
       rrule,
       `SUMMARY:${text(`${c.title} – Pells Keeper School`)}`,
       `LOCATION:${text(c.venue)}`,
       `DESCRIPTION:${text(`${c.note} Register: ${REG}`)}`,
-      'END:VEVENT', 'END:VCALENDAR',
+      'END:VEVENT',
+    ];
+    let rrule = '';
+    if (c.rep[0] === 'daily') rrule = `RRULE:FREQ=DAILY;COUNT=${c.rep[1]}`;
+    if (c.rep[0] === 'weekly') rrule = `RRULE:FREQ=WEEKLY;BYDAY=${c.rep[1]};UNTIL=${c.rep[2].replace(/-/g, '')}T235959Z`;
+    return [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pells Keeper School//Camps//EN', 'CALSCALE:GREGORIAN',
+      ...(c.first !== c.start ? event(c.start, '', '-first') : []),
+      ...event(c.first, rrule),
+      'END:VCALENDAR',
     ].filter(Boolean).join('\r\n');
   };
   camps.forEach((card) => {
