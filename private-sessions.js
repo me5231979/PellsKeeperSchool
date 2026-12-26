@@ -21,7 +21,7 @@
     A day off: sessions: [] with a note, e.g. "No sessions this Saturday."
 */
 window.PRIVATE_SESSIONS = {
-  weekStart: "2026-12-07", // the Monday of this schedule's week (YYYY-MM-DD). Each day shows its date, e.g. "Monday 11/23". Change this every week.
+  weekStart: "2026-12-28", // the Monday of this schedule's week (YYYY-MM-DD). Each day shows its date, e.g. "Monday 11/23". Change this every week.
   weekOf: "", // optional label override, e.g. "Nov 23 – 29". Leave "" to build it from weekStart.
   email: "pellsgkschool@gmail.com",
   phone: "+19083387026",          // used by the Text Laurie button
@@ -30,58 +30,65 @@ window.PRIVATE_SESSIONS = {
   days: [
     {
       day: "Monday",
-      location: "Troy Park",
-      sessions: [
-        { time: "4pm", level: "all" },
-      ],
+      location: "",
+      note: "No group sessions. Winter Break Camp is 9am–4pm at Sports World.",
+      sessions: [],
     },
     {
       day: "Tuesday",
-      location: "Troy Park",
+      location: "Location TBD",
       sessions: [
-        { time: "4pm", level: "black" },
-        { time: "6:15pm", level: "yellow", booked: true, waitlist: true, location: "SAC", about: "This session is at SAC." },
+        { time: "11am", level: "black", spots: 4 },
+        { time: "12pm", level: "all" },
       ],
     },
     {
       day: "Wednesday",
-      location: "Troy Park",
+      location: "Location TBD",
+      note: "Winter Boot Camp kicks off, 2–5pm. Ask Laurie about the waitlist.",
       sessions: [
-        { time: "4pm", level: "red" },
+        { time: "9am", level: "all" },
+        { time: "10am", level: "all" },
+        { time: "11am", level: "all" },
       ],
     },
     {
       day: "Thursday",
-      location: "Troy Park",
+      location: "Location TBD",
       sessions: [
-        { time: "4pm", level: "black" },
+        { time: "9am", level: "all" },
+        { time: "10am", level: "all" },
+        { time: "11am", level: "all" },
       ],
     },
     {
       day: "Friday",
-      location: "Troy Park",
+      location: "Location TBD",
       sessions: [
-        { time: "4pm", level: "black" },
+        { time: "9am", level: "all" },
+        { time: "10am", level: "all" },
+        { time: "11am", level: "all" },
       ],
     },
     {
       day: "Saturday",
-      location: "Covenant Park",
+      location: "Location TBD",
       sessions: [
-        { time: "8am", level: "yellow" },
-        { time: "9am", level: "red", spots: 3 },
-        { time: "10am", level: "black" },
-        { time: "11am", level: "black" },
+        { time: "8am", level: "all" },
+        { time: "9am", level: "all" },
+        { time: "10am", level: "black", label: "College group" },
+        { time: "11am", level: "all" },
       ],
     },
     {
       day: "Sunday",
-      location: "Covenant Park",
+      location: "Location TBD",
+      note: "Space available in Boot Camp, 8th grade to college.",
       sessions: [
-        { time: "8am", level: "yellow" },
-        { time: "9am", level: "red", spots: 3 },
-        { time: "10am", level: "black" },
-        { time: "11am", level: "black" },
+        { time: "8am", level: "all" },
+        { time: "9am", level: "all" },
+        { time: "10am", level: "black", label: "College group" },
+        { time: "11am", level: "all" },
       ],
     },
   ],
