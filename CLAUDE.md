@@ -32,6 +32,7 @@ The person asking for changes is usually Laurie, who is not a developer. Keep re
   - `data-date`: first day, `YYYY-MM-DD`
   - `data-end`: last day. The card hides itself after this date.
   - `data-time`: `"09:00-12:00"` (24-hour)
+  - `data-first-time` (optional): the first day's hours, when that day runs at another time
   - `data-repeat` (optional): `"daily:2"` for 2 days in a row, or `"weekly:SU:2027-03-14"` for weekly until that date
   - `data-venue`: full address, used for the calendar and map
   - `data-price`: a number, e.g. `"155"`
