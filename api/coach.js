@@ -5,7 +5,7 @@ import { write, flush } from './_lib/mail.js';
 import { readWeek } from './_lib/read-week.js';
 import { clock, isoDay } from './_lib/time.js';
 
-// Laurie has no password. Her private link signs her phone in and it stays signed in.
+// Laurie has no password. A link mailed or texted to her signs one phone in, once, and that phone stays signed in.
 // Changing COACH_KEY signs every phone out, which is what to do if one is lost.
 const COOKIE = 'pks_coach';
 const key = () => { const k = process.env.COACH_KEY || ''; if (k.length < 32) throw new Error('COACH_KEY is missing or too short'); return k; };
@@ -20,12 +20,14 @@ export const POST = handle(async (request) => {
   const d = await body(request, 40_000);
   if (d.action === 'signin') {
     await core.limit(`signin:${ipKey(request)}`, 20, 1);
-    if (!same(d.key || '', key())) throw new Say(401, 'signin', 'That link isn’t right. Ask for a new one below.');
+    if (!await core.useLink(d.key)) throw new Say(401, 'signin', 'That link has been used or has run out. Ask for a new one below.');
     return json({ ok: true }, 200, { 'set-cookie': cookie(badge(), 400 * 24 * 3600) });
   }
   if (d.action === 'sendlink') { // only ever goes to Laurie's own address
-    await core.limit('sendlink', 4, 1);
-    await tx((sql) => write(sql, 'link', null, null, { url: `${siteUrl()}/coach#${key()}` }));
+    await core.limit(`sendlink:${ipKey(request)}`, 4, 1);
+    await core.limit('sendlink', 12, 24);
+    const url = await core.signinLink();
+    await tx((sql) => write(sql, 'link', null, null, { url }));
     await flush(2);
     return json({ ok: true });
   }

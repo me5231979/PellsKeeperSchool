@@ -2,9 +2,9 @@
 import { q, at, fresh } from './setup.js';
 import { onText } from '../api/_lib/texts.js';
 import { flush } from '../api/_lib/mail.js';
-import { tick, addFamilies, hold } from '../api/_lib/core.js';
+import { tick, addFamilies } from '../api/_lib/core.js';
 import { closeDb } from '../api/_lib/db.js';
-import { parent } from './setup.js';
+import { parent, hold } from './setup.js';
 
 const NAMES = { [process.env.COACH_PHONE]: 'LAURIE', '+14105550111': 'DANA', '+14105550122': 'SAM' };
 let n = 0, seen = 0;

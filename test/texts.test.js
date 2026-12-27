@@ -1,6 +1,6 @@
 import test, { beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { q, at, fresh, parent, texts, mails } from './setup.js';
+import { q, at, fresh, parent, texts, mails, hold } from './setup.js';
 import * as core from '../api/_lib/core.js';
 import { onText, readAsk, readWho } from '../api/_lib/texts.js';
 import { flush, senders } from '../api/_lib/mail.js';
@@ -9,7 +9,7 @@ import { closeDb } from '../api/_lib/db.js';
 const LAURIE = '+14105550100', DANA = '+14105550123';
 let n = 0;
 const sends = async (from, body) => { const [{ m }] = await q('select coalesce(max(id),0) m from outbox'); await onText({ sid: `SM${++n}`.padEnd(20, '0'), from, body }); return (await q("select to_addr, body_text from outbox where id>$1 and channel='text' order by id", [m])).map((r) => [r.to_addr === LAURIE ? 'laurie' : r.to_addr === DANA ? 'dana' : r.to_addr, r.body_text]); };
-const codeIn = (r) => r.at(-1)[1].match(/(POST|OFF|MOVE|PLACE) (\d{3})/)[0];
+const codeIn = (r) => r.at(-1)[1].match(/(POST|OFF|MOVE|PLACE) (\d{6})/)[0];
 const WEEK = `Hi all! Here we go:
 
 Tuesday Troy Park
@@ -102,7 +102,7 @@ test('full, waitlist, drop, take', async () => {
   await post(); await sends(DANA, 'sat 9 for Maya grade 7');
   let r = await sends('+14105550124', 'sat 9 for Leo grade 7');
   assert.match(r[0][1], /is full. Text WAITLIST/);
-  await core.hold(parent({ slot: (await q("select id from slots where spots=1"))[0].id, phone: '410-555-0124', keeper: 'Leo', texts: true, waitlist: true }));
+  await hold(parent({ slot: (await q("select id from slots where spots=1"))[0].id, phone: '410-555-0124', keeper: 'Leo', texts: true, waitlist: true }));
   r = await sends(DANA, 'DROP');
   assert.match(r.find((x) => x[0] === '+14105550124')[1], /a spot opened for Leo.*TAKE or PASS/);
   r = await sends('+14105550124', 'take');
@@ -144,7 +144,7 @@ test('Laurie: BOOK, FULL, MOVE, PLACE, OFF, WEEK, MENU', async () => {
   await sends(LAURIE, 'full tue 4pm'); assert.equal((await core.publicWeek()).days[0].sessions[0].booked, true);
   r = await sends(LAURIE, 'move tue 4pm to 6pm'); assert.match(r[0][1], /2 families will be told/);
   r = await sends(LAURIE, codeIn(r)); assert.match(r.find((x) => x[0] === '+14105550124')[1], /Now Tue 1\/5 6pm/);
-  r = await sends(LAURIE, 'Tue Covenant'); assert.match(r[0][1], /PLACE \d{3}/);
+  r = await sends(LAURIE, 'Tue Covenant'); assert.match(r[0][1], /PLACE \d{6}/);
   r = await sends(LAURIE, codeIn(r)); assert.match(r.find((x) => x[0] === '+14105550124')[1], /at Covenant Park/);
   r = await sends(LAURIE, 'off tue 6pm lightning'); assert.match(r[0][1], /"lightning"/);
   r = await sends(LAURIE, codeIn(r)); assert.match(r.find((x) => x[0] === '+14105550124')[1], /is off for Ava. "lightning"/);
@@ -172,7 +172,7 @@ test('every text is plain letters, so none costs double', async () => {
 });
 test('Laurie\'s phone stays quiet at night unless it can\'t wait', async () => {
   await post(); at('2027-01-04', '23:30');
-  await core.hold(parent({ slot: (await q('select id from slots order by starts_at limit 1'))[0].id }));
+  await hold(parent({ slot: (await q('select id from slots order by starts_at limit 1'))[0].id }));
   assert.equal((await q("select next_try from outbox where kind='request' and channel='text'"))[0].next_try.toISOString(), '2027-01-05T12:00:00.000Z');
 });
 
@@ -261,4 +261,19 @@ test('YES by name, and the number first', async () => {
   await maya(); await sends('+14105550124', 'tue 5pm for Leo grade 4');
   await sends(LAURIE, 'yes to Leo'); assert.equal(await state('Leo'), 'confirmed'); assert.equal(await state(), 'held');
   await sends(LAURIE, '11 yes'); assert.equal(await state(), 'confirmed');
+});
+
+test('the code has six digits, and five wrong ones end it', async () => {
+  let r = await sends(LAURIE, WEEK); const code = codeIn(r); assert.match(code, /^POST \d{6}$/);
+  const wrong = `POST ${code.endsWith('1') ? '222222' : '111111'}`;
+  for (let i = 0; i < 4; i++) assert.match((await sends(LAURIE, wrong))[0][1], /old/);
+  assert.match((await sends(LAURIE, code.replace(/(\d{3})$/, ' $1')))[0][1], /Up on the site/); // four tries is still fine, and so is a space in it
+  r = await sends(LAURIE, 'OFF Tue 4pm rain'); const off = codeIn(r);
+  for (let i = 0; i < 5; i++) await sends(LAURIE, 'OFF 111111');
+  assert.match((await sends(LAURIE, off))[0][1], /old/);
+  assert.equal((await q('select count(*)::int n from slots where closed'))[0].n, 0);
+});
+test('Laurie can text LINK to get into her page, and nobody else can', async () => {
+  const mine = (await sends(LAURIE, 'link'))[0]; assert.equal(mine[0], 'laurie'); assert.match(mine[1], /coach#[\w-]{32}/);
+  assert.ok(!(await sends(DANA, 'link')).some((m) => /coach#/.test(m[1])));
 });

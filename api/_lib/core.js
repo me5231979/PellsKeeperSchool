@@ -1,13 +1,16 @@
 // The rules of booking. Every change to a session's spots happens while that session's row is locked,
 // so two people tapping at the same moment are answered one after the other.
 import { tx, q } from './db.js';
-import { Say, newId, mac } from './http.js';
+import { randomBytes } from 'node:crypto';
+import { Say, newId, mac, siteUrl } from './http.js';
 import { clock, HOUR, addDays, eastern, isoDay, hourOf, weekday, clockTime, dayAndDate } from './time.js';
 import { write, writeSunday, textLine } from './mail.js';
 
 const ACTIVE = "('held','confirmed','offered')";
 const CUTOFF = 2 * HOUR;      // online booking closes this long before a session
 const LAST_CALL = 1 * HOUR;   // nobody is left guessing closer to a session than this
+const PROVE = 2 * HOUR;       // how long a new family has to tap the button in their email
+const UNPROVEN = 12;         // spots new families can hold at once before they've tapped it, so nobody can fill the week with invented ones
 const OFFER = 3 * HOUR;       // how long a waitlist family has to answer
 const NUDGE = 4 * HOUR;       // when Laurie is reminded about a booking
 const KEEP_DAYS = 30;         // how long a family's details are kept after the session
@@ -37,10 +40,11 @@ export const GRADES = ['K', ...Array.from({ length: 12 }, (_, i) => String(i + 1
 export const checkPlace = (v) => { const s = line(v, 80); return !s || /\btb[da]\b/i.test(s) ? null : s.slice(0, 80); };
 const checkNote = (v, max = 200) => line(v, max).slice(0, max) || null;
 
+const SLOW = 'That’s a lot of bookings at once. Text Laurie at (908) 338-7026 and you’ll get sorted.';
 export async function limit(k, max, hours) {
   const slice = Math.floor(+clock.now() / (hours * HOUR));
   const [r] = await q('insert into limits (k, slice, n) values ($1,$2,1) on conflict (k, slice) do update set n = limits.n + 1 returning n', [`${k}:${hours}`, slice]);
-  if (r.n > max) throw new Say(429, 'slow', 'That’s a lot of bookings at once. Text Laurie at (908) 338-7026 and you’ll get sorted.');
+  if (r.n > max) throw new Say(429, 'slow', SLOW);
 }
 
 // ---------- Inside a lock ----------
@@ -114,13 +118,32 @@ export async function hold(d) {
   // Nobody can point the form at someone else and keep pressing. Counts bookings that were canceled too
   await limit(`to:${mac(who.email)}`, 12, 24);
   await limit(`to:${mac(who.phone)}`, 12, 24);
+  // Laurie's own list, or someone who has used a link we mailed to this address. Everyone else has to, before the spot is really theirs
+  const known = (await q("select 1 from families where email=$1 union all select 1 from bookings where email=$1 and proof='yes' and added_by='parent' limit 1", [who.email])).length > 0;
+  if (!known) await limit('new:everyone', 40, 24); // each one costs an email. Families we know are never held up by strangers
   return tx(async (sql) => {
     const s = await lockSlot(sql, d.slot);
-    const b = await place(sql, s, who, { idem, waitlist: d.waitlist === true });
-    if (d.weekly === true) await sql("insert into families (email, added_by, added_at) values ($1,'parent',$2) on conflict (email) do nothing", [who.email, clock.now()]); // someone who stopped these can only start them again from their own link
-    return { s, b };
+    if (!known) {
+      await sql('select pg_advisory_xact_lock(7312)'); // counted one at a time
+      if ((await sql("select count(*)::int n from bookings where status='offered' and proof='asked'"))[0].n >= UNPROVEN) throw new Say(429, 'slow', SLOW);
+    }
+    try {
+      const b = await place(sql, s, who, { idem, waitlist: d.waitlist === true, unproven: !known, weekly: d.weekly === true });
+      if (known && d.weekly === true) await joinSunday(sql, who.email);
+      return { s, b, status: b.status === 'waiting' ? 'waiting' : 'held' };
+    } catch (e) {
+      if (e.code !== 'twice') throw e;
+      // Whoever is typing hears what anyone else would. Only the family's own inbox learns the keeper is already in
+      const free = await activeIn(sql, s.id) < s.spots;
+      if (!free && d.waitlist !== true) throw TAKEN();
+      if (e.dup.email) await write(sql, 'already', s, e.dup, { once: `already:${e.dup.id}:${isoDay(clock.now())}`, loose: true });
+      return { s, b: null, status: free ? 'held' : 'waiting' };
+    }
   });
 }
+const TAKEN = () => new Say(409, 'taken', 'Someone just took the last spot.');
+// Someone who stopped these can only start them again from their own link
+const joinSunday = (sql, email) => sql("insert into families (email, added_by, added_at) values ($1,'parent',$2) on conflict (email) do nothing", [email, clock.now()]);
 
 // So a family that texts next week isn't asked for the same details again. Only filled from texts, because only a text proves whose phone it is
 export const remember = (sql, who) => sql(`insert into phones (phone, keeper, grade, parent, email, used_at) values ($1,$2,$3,$4,$5,$6)
@@ -128,24 +151,26 @@ export const remember = (sql, who) => sql(`insert into phones (phone, keeper, gr
 [who.phone, who.keeper, who.grade, who.parent ?? null, who.email ?? null, clock.now()]);
 
 // Takes a spot, or a place in line. The session is already locked. The site and texts both come through here
-export async function place(sql, s, who, { idem, waitlist, halfway }) {
+export async function place(sql, s, who, { idem, waitlist, halfway, unproven, weekly }) {
   const now = clock.now();
   const [again] = await sql('select * from bookings where idem=$1', [idem]);
   if (again) return again; // the same tap sent twice, or a retry after a dropped connection
   if (s.closed) throw new Say(409, 'gone', 'Laurie closed that session. Pick another time.');
   if (+s.starts_at - CUTOFF <= +now) throw new Say(409, 'late', 'Online booking closes 2 hours before a session. Text Laurie at (908) 338-7026.');
-  const [dup] = await sql(`select status from bookings where slot_id=$1 and (email=$2 or phone=$3) and lower(keeper)=lower($4) and status in ('held','confirmed','waiting','offered')`, [s.id, who.email ?? null, who.phone, who.keeper]);
-  if (dup) throw new Say(409, 'twice', dup.status === 'waiting' ? `${who.keeper} is already on this waitlist.` : `${who.keeper} already has a spot in this session.`);
+  const [dup] = await sql(`select * from bookings where slot_id=$1 and (email=$2 or phone=$3) and lower(keeper)=lower($4) and status in ('held','confirmed','waiting','offered')`, [s.id, who.email ?? null, who.phone, who.keeper]);
+  if (dup) throw Object.assign(new Say(409, 'twice', dup.status === 'waiting' ? `${who.keeper} is already on this waitlist.` : `${who.keeper} already has a spot in this session.`), { dup });
   const [{ n }] = await sql(`select count(*)::int n from bookings b join slots s on s.id=b.slot_id where (b.email=$1 or b.phone=$2) and b.status in ('held','waiting','offered','confirmed') and s.starts_at > $3`, [who.email ?? null, who.phone, now]);
-  if (n >= 10) throw new Say(409, 'many', 'You already have 10 sessions coming up. Text Laurie at (908) 338-7026 to add more.');
+  if (n >= 10) throw new Say(409, 'many', SLOW);
   const free = await activeIn(sql, s.id) < s.spots;
-  if (!free && !waitlist) throw new Say(409, 'taken', 'Someone just took the last spot.');
-  const status = !free ? 'waiting' : halfway ? 'offered' : 'held';
-  const [b] = await sql(`insert into bookings (id, slot_id, status, parent, phone, email, texts, keeper, grade, idem, answer_by, offer_until, n, created_at, changed_at)
-    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14) returning *`,
+  if (!free && !waitlist) throw TAKEN();
+  const status = !free ? 'waiting' : halfway || unproven ? 'offered' : 'held';
+  const until = status !== 'offered' ? null : halfway ? new Date(+now + halfway) : earlier(new Date(+now + PROVE), new Date(+s.starts_at - LAST_CALL));
+  const [b] = await sql(`insert into bookings (id, slot_id, status, parent, phone, email, texts, keeper, grade, idem, answer_by, offer_until, n, created_at, changed_at, proof, weekly)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15,$16) returning *`,
   [newId(), s.id, status, who.parent ?? null, who.phone, who.email ?? null, !!who.texts, who.keeper, who.grade ?? null, idem,
-    status === 'held' ? await answerBy(sql, s) : null, status === 'offered' ? new Date(+now + halfway) : null, status === 'held' ? await shortNumber(sql) : null, now]);
+    status === 'held' ? await answerBy(sql, s) : null, until, status === 'held' ? await shortNumber(sql) : null, now, !unproven ? 'yes' : status === 'offered' ? 'asked' : 'no', !!weekly]);
   if (status !== 'offered') await write(sql, status, s, b);
+  else if (unproven) await write(sql, 'check', s, b);
   if (status === 'held') await write(sql, 'request', s, b);
   return b;
 }
@@ -172,7 +197,8 @@ export const finishHold = (id, who) => tx(async (sql) => {
 });
 export const HALFWAY = 'Texting now';
 
-export const parentAct = (id, action) => tx(async (sql) => {
+// "mailed": they pressed the button behind the link in their email, so the address is really theirs
+export const parentAct = (id, action, { mailed } = {}) => tx(async (sql) => {
   const [s, b] = await lockBooking(sql, id);
   if (+s.starts_at <= +clock.now()) throw new Say(409, 'late', 'This session has already started.');
   if (action === 'cancel') {
@@ -187,7 +213,8 @@ export const parentAct = (id, action) => tx(async (sql) => {
     }
   } else if (action === 'take') {
     if (b.status === 'offered') {
-      const held = await set(sql, b, { status: 'held', offer_until: null, answer_by: await answerBy(sql, s), n: await shortNumber(sql) });
+      const held = await set(sql, b, { status: 'held', offer_until: null, answer_by: await answerBy(sql, s), n: await shortNumber(sql), ...(mailed ? { proof: 'yes' } : {}) });
+      if (mailed && b.weekly && b.email) await joinSunday(sql, b.email);
       await write(sql, 'held', s, held);
       await write(sql, 'request', s, held);
     } else if (!['held', 'confirmed'].includes(b.status)) throw new Say(409, 'gone', 'That spot has gone to the next family.');
@@ -384,7 +411,7 @@ export async function coachWeek() {
   return {
     slots: slots.map((s) => ({
       id: s.id, date: isoDay(s.starts_at), day: dayAndDate(s.starts_at), time: clockTime(s.starts_at), at: s.starts_at, level: s.level, label: s.label, place: s.place, spots: s.spots, active: s.active, closed: s.closed, price: s.price,
-      people: people.filter((b) => b.slot_id === s.id).map((b) => ({ id: b.id, status: b.status, keeper: b.keeper, grade: b.grade, parent: b.parent, phone: b.phone, email: b.email, by: b.added_by, answerBy: b.answer_by, offerUntil: b.offer_until })),
+      people: people.filter((b) => b.slot_id === s.id).map((b) => ({ id: b.id, status: b.status, keeper: b.keeper, grade: b.grade, parent: b.parent, phone: b.phone, email: b.email, by: b.added_by, check: b.proof === 'asked' && b.status === 'offered', answerBy: b.answer_by, offerUntil: b.offer_until })),
     })),
     settings: { hold_hours: st.hold_hours, no_answer: st.no_answer, open_spots: st.open_spots },
     places: (await q('select place, count(*) n from slots where place is not null group by place order by n desc limit 5')).map((r) => r.place),
@@ -457,6 +484,15 @@ export async function tick() {
   await q('update phones set keeper=null, grade=null, parent=null, email=null, talk=null, talk_data=null where used_at < $1 and stopped_at is not null', [old]);
   await q('update inbound set body=null where at < $1 and body is not null', [new Date(+now - 24 * HOUR)]);
   await q('delete from inbound where at < $1', [new Date(+now - 7 * 24 * HOUR)]);
+  await q('delete from signins where until < $1', [now]);
   await q('delete from limits where slice < 0 or ctid in (select ctid from limits where split_part(k, \':\', array_length(string_to_array(k, \':\'), 1))::int * slice * 3600000 < $1)', [+now - 48 * HOUR]);
   await q('update heartbeat set at=$1', [now]); // last, so it only says all is well when it is
 }
+
+// ---------- Laurie's sign-in ----------
+export async function signinLink() {
+  const key = randomBytes(24).toString('base64url');
+  await q('insert into signins (h, until) values ($1,$2)', [mac(`signin:${key}`), new Date(+clock.now() + HOUR / 2)]);
+  return `${siteUrl()}/coach#${key}`;
+}
+export const useLink = async (key) => (await q('delete from signins where h=$1 and until > $2 returning h', [mac(`signin:${String(key ?? '').slice(0, 100)}`), clock.now()])).length === 1;

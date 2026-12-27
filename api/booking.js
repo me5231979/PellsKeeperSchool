@@ -9,7 +9,7 @@ import { clock, byWhen, clockTime, dayAndDate } from './_lib/time.js';
 const see = ({ s, b }, coach) => ({
   status: s.closed && b.status === 'declined' ? 'off' : b.status, keeper: b.keeper, when: when(s), day: dayAndDate(s.starts_at), time: clockTime(s.starts_at), what: what(s), place: s.place, price: s.price,
   reason: b.reason, over: +s.starts_at <= +clock.now(),
-  until: b.offer_until && byWhen(b.offer_until),
+  until: b.offer_until && byWhen(b.offer_until), check: b.proof === 'asked' && ['offered', 'passed'].includes(b.status),
   ...(coach ? { parent: b.parent, phone: pretty(b.phone), grade: b.grade, spots: s.spots } : b.status === 'confirmed' ? { google: googleLink(s, b), ics: `/api/calendar?t=${token('calendar', b.id)}` } : {}),
 });
 
@@ -23,7 +23,7 @@ export const POST = handle(async (request) => {
   if (coach) {
     if (!['accept', 'decline'].includes(d.action)) throw new Say(400, 'shape', 'Try that again.');
     out = await answer(id, d.action === 'accept', { reason: d.reason, place: d.place, keepClosed: d.keepClosed === true });
-  } else out = await parentAct(id, d.action);
+  } else out = await parentAct(id, d.action, { mailed: true });
   await flush(6).catch((e) => console.error(JSON.stringify({ flush: e.code || e.name })));
   return json(see(out, coach));
 });

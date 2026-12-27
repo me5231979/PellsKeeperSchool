@@ -79,11 +79,10 @@ window.PellsHold = (() => {
     if (status === 200) {
       const waiting = data.status === 'waiting';
       $('[data-h-kind]').textContent = waiting ? 'On the waitlist' : 'Spot held';
-      $('[data-h-done-line]').textContent = waiting ? `${val('keeper')} is on the waitlist.` : `${val('keeper')} has a spot. It’s off the list for everyone else.`;
+      $('[data-h-done-line]').textContent = waiting ? `${val('keeper')} is on the waitlist.` : `${val('keeper')}’s spot is held. It’s off the list for everyone else.`;
       $('[data-h-done-next]').textContent = waiting
         ? 'If a spot opens, it’s held for you while you answer. Watch your email.'
-        : `Laurie will confirm by email${f.texts.checked ? ' and text' : ''} with the location and a calendar hold.`;
-      $('[data-h-link]').href = data.link;
+        : 'Check your email now. If this is your first booking here, tap the button in it within 2 hours to keep the spot. Then Laurie confirms with the location and a calendar hold.';
       $('[data-h-fields]').hidden = true;
       $('[data-h-done]').hidden = false;
       $('[data-h-done]').focus();

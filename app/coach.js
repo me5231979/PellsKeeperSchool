@@ -51,7 +51,7 @@ const slot = (s) => `<details class="slot${s.closed ? ' is-off' : ''}" data-slot
   <summary><span class="slot-time">${esc(s.time)}</span><span class="slot-what">${esc(s.label || LEVEL[s.level])}<small>${esc(s.place || 'No location yet')}</small></span>
     <span class="pill ${s.closed ? 'pill-booked' : s.active >= s.spots ? 'pill-booked' : s.spots - s.active <= 2 ? 'pill-few' : 'pill-open'}">${s.closed ? 'Off' : s.spots === 0 ? 'Full' : `${s.active} of ${s.spots}`}</span>${names(s)}</summary>
   <div class="slot-body">
-    ${s.people.length ? `<div>${s.people.map((p) => `<div class="who"><div><strong>${esc(p.keeper)}</strong>${p.grade ? `, ${esc(grade(p.grade))}` : ''} <span class="muted">${STATUS[p.status]}</span><small>${[p.parent && esc(p.parent), contact(p), p.by === 'laurie' ? 'you added' : ''].filter(Boolean).join(' · ')}</small></div>${s.closed ? '' : `<button class="btn btn-line" type="button" data-remove="${esc(p.id)}" data-name="${esc(p.keeper)}">Remove</button>`}</div>`).join('')}</div>` : ''}
+    ${s.people.length ? `<div>${s.people.map((p) => `<div class="who"><div><strong>${esc(p.keeper)}</strong>${p.grade ? `, ${esc(grade(p.grade))}` : ''} <span class="muted">${p.check ? 'New, checking their email' : STATUS[p.status]}</span><small>${[p.parent && esc(p.parent), contact(p), p.by === 'laurie' ? 'you added' : ''].filter(Boolean).join(' · ')}</small></div>${s.closed ? '' : `<button class="btn btn-line" type="button" data-remove="${esc(p.id)}" data-name="${esc(p.keeper)}">Remove</button>`}</div>`).join('')}</div>` : ''}
     <p class="say say-bad" role="alert" data-err hidden></p>
     ${s.closed ? '<button class="btn btn-ghost-dark" type="button" data-reopen>Put it back on the schedule</button>' : `
     <div class="step"><span><strong>Spots</strong><br><span class="muted">${s.active} taken</span></span><span class="row"><button class="btn btn-line round" type="button" data-spots="-1" aria-label="One fewer spot"${s.spots <= s.active ? ' disabled' : ''}>−</button><output>${s.spots}</output><button class="btn btn-line round" type="button" data-spots="1" aria-label="One more spot">+</button></span></div>
@@ -86,7 +86,7 @@ const emailCard = () => {
     <details class="fold"><summary>Add families to the list</summary><div><form class="stack" data-families><div class="field"><label for="fam">Paste email addresses</label><textarea id="fam" name="text" style="min-height:110px" autocomplete="off"></textarea></div><p class="muted">Paste the To line from your last email. Each email has its own stop link, and nobody sees anyone else’s address.</p><button class="btn btn-dark" type="submit">Add them</button></form></div></details>
     <p class="say say-bad" role="alert" data-err hidden></p></section>`;
 };
-const FAIL = { confirmed: 'confirmation', held: 'booking note', declined: 'decline', moved: 'change', calledoff: 'cancellation', week: 'Sunday email', request: 'request to you', offered: 'waitlist offer', released: 'release note' };
+const FAIL = { confirmed: 'confirmation', held: 'booking note', declined: 'decline', moved: 'change', calledoff: 'cancellation', week: 'Sunday email', request: 'request to you', offered: 'waitlist offer', check: 'first booking note', already: 'booking note', released: 'release note' };
 const troubles = () => `${week.textsStopped ? '<div class="card card-alert"><p><strong>Booking texts to your phone are off.</strong> Your phone sent STOP or CANCEL to the booking number. Text START to it to turn them back on.</p></div>' : ''}${week.late ? `<div class="card card-alert"><p><strong>${plural(week.late, 'message is', 'messages are')} stuck.</strong> They’re being tried again. If this is still here in a few hours, let the person who looks after the site know.</p></div>` : ''}${week.stuck ? '<div class="card card-alert"><p><strong>Reminders and the Sunday email have stopped running.</strong> Bookings still work. Let the person who looks after the site know.</p></div>' : ''}
   ${week.failed.length ? `<section class="card card-alert" aria-labelledby="bad-h"><h2 id="bad-h">Didn’t get through</h2>${week.failed.map((f) => `<div class="who"><div>${esc(f.keeper ? `${f.keeper}’s ${FAIL[f.kind] || 'message'}` : FAIL[f.kind] || 'A message')} to ${esc(phone(f.to_addr))}<small>${f.phone ? `Text them: <a href="sms:${esc(f.phone)}">${esc(phone(f.phone))}</a>` : 'Check the address'}</small></div><button class="btn btn-line" data-dismiss="${f.id}">Done</button></div>`).join('')}</section>` : ''}`;
 
@@ -222,8 +222,8 @@ main.addEventListener('submit', async (e) => {
 });
 
 // ---------- Getting in ----------
-function signin() {
-  show('<h1>Sign in</h1><div class="card"><p>Open your private link on this phone once, and it stays signed in.</p><p class="say say-bad" role="alert" data-err hidden></p><p class="say" data-sent hidden>Sent to Laurie’s email. Open it on this phone.</p><button class="btn btn-red" data-sendlink>Email me my link</button></div>');
+function signin(why = '') {
+  show(`<h1>Sign in</h1><div class="card"><p>We’ll email you a link. Open it on this phone, and this phone stays signed in.</p><p class="say say-bad" role="alert" data-err${why ? '' : ' hidden'}>${esc(why)}</p><p class="say" data-sent hidden>Sent to Laurie’s email. Open it on this phone within half an hour.</p><button class="btn btn-red" data-sendlink>Email me my link</button></div>`);
 }
 async function load() {
   try { week = await api('coach'); if (draft) drawDraft(); else draw(); } catch (e) { if (e.status === 401) signin(); else broken(e, load); }
@@ -231,9 +231,12 @@ async function load() {
 const key = window.location.hash.slice(1);
 if (key) {
   window.history.replaceState(null, '', '/coach'); // the key doesn't stay in the address bar or the history
-  try { await api('coach', { action: 'signin', key }); } catch (e) { if (e.status !== 401) toast(e.message); }
-}
-await load();
+  // The link works once, so a mail scanner that opens the page mustn't use it up. A person presses
+  show('<h1>Sign in</h1><div class="card"><p>Keep this phone signed in to your week?</p><p class="say say-bad" role="alert" data-err hidden></p><button class="btn btn-red" data-enter>Open my week</button></div>');
+  $('[data-enter]').addEventListener('click', async (e) => {
+    try { await press(e.target, () => api('coach', { action: 'signin', key })); await load(); } catch (x) { if (x.status === 401) signin(x.message); else fail(e.target, x); }
+  });
+} else await load();
 const busyTyping = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
 // Coming back to the page: show what's new, unless Laurie is in the middle of something
 document.addEventListener('visibilitychange', () => { if (!document.hidden && week && !draft && !busyTyping()) api('coach').then((w) => { if (draft || busyTyping()) return; const keep = halfTyped(); week = w; draw(keep); }).catch(() => {}); });

@@ -44,6 +44,9 @@ create table if not exists bookings (
   created_at timestamptz not null,
   changed_at timestamptz not null
 );
+-- Has the family used the link we mailed them? 'asked': the spot is held while they do. 'no': on the waitlist, asked when a spot opens
+alter table bookings add column if not exists proof text not null default 'yes' check (proof in ('yes', 'asked', 'no'));
+alter table bookings add column if not exists weekly boolean not null default false; -- ticked the Sunday email, added once the address is proven
 create index if not exists bookings_slot on bookings (slot_id, status);
 -- One keeper can't hold two spots in the same session, however fast someone taps
 create unique index if not exists bookings_once on bookings (slot_id, (coalesce(email, phone)), lower(keeper))
@@ -86,6 +89,9 @@ create table if not exists families (
   added_at timestamptz not null,
   unsub_at timestamptz    -- kept, so pasting the list again never brings someone back
 );
+
+-- Laurie's sign-in links: each works once, for half an hour. Only a scrambled copy is kept
+create table if not exists signins (h text primary key, until timestamptz not null);
 
 create table if not exists limits (
   k text not null, slice bigint not null, n int not null,

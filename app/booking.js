@@ -13,14 +13,18 @@ const HEAD = {
   cancelled: ['Canceled', 'gold', (b) => `${b.keeper}’s spot is given back.`],
   passed: ['Passed on', 'gold', () => 'The spot went to the next family.'],
 };
+const CHECK = {
+  offered: ['One tap left', 'alert', (b) => `${b.keeper}’s spot is held until ${b.until}. Keep it, and Laurie gets your booking.`],
+  passed: ['Not kept', 'gold', () => 'This spot wasn’t kept in time, so it’s open to everyone again.'],
+};
 const draw = (b) => {
-  const [title, look, words] = HEAD[b.status] || HEAD.passed;
+  const [title, look, words] = (b.check && CHECK[b.status]) || HEAD[b.status] || HEAD.passed;
   const live = ['held', 'confirmed', 'waiting', 'offered'].includes(b.status) && !b.over;
   show(`<h1>${b.over && b.status === 'confirmed' ? 'All done' : title}</h1>
     <div class="card card-${look}"><p>${esc(b.over ? 'This session has passed.' : words(b))}</p>${b.reason ? `<p>Laurie says: ${esc(b.reason)}</p>` : ''}
       ${facts([['Keeper', b.keeper], ['When', b.when], ['Where', b.place || (live ? 'Laurie will confirm the location' : '')], ['Session', b.what], ['Price', b.price]])}
       ${b.google && !b.over ? `<div class="row"><a class="btn btn-red" href="${esc(b.ics)}">iPhone calendar</a><a class="btn btn-ghost-dark" href="${esc(b.google)}" target="_blank" rel="noopener">Google Calendar</a></div>` : ''}
-      ${b.status === 'offered' && !b.over ? '<div class="row"><button class="btn btn-red" data-do="take">Take the spot</button><button class="btn btn-ghost-dark" data-do="cancel">Pass</button></div>' : ''}
+      ${b.status === 'offered' && !b.over ? `<div class="row"><button class="btn btn-red" data-do="take">${b.check ? 'Keep the spot' : 'Take the spot'}</button><button class="btn btn-ghost-dark" data-do="cancel">${b.check ? 'Let it go' : 'Pass'}</button></div>` : ''}
       <p class="say say-bad" role="alert" data-err hidden></p></div>
     ${live && b.status !== 'offered' ? `<div class="card" data-ask><p>${b.status === 'waiting' ? 'Don’t need it anymore?' : 'Can’t make it? Give the spot back so another keeper can have it.'}</p><button class="btn btn-ghost-dark" data-sure>${b.status === 'waiting' ? 'Leave the waitlist' : 'Cancel this booking'}</button></div>
     <div class="card" data-really hidden><p><strong>${b.status === 'waiting' ? 'Leave the waitlist' : `Give back ${esc(b.keeper)}’s spot`} on ${esc(b.when)}?</strong></p><div class="row"><button class="btn btn-red" data-do="cancel">Yes, ${b.status === 'waiting' ? 'leave' : 'cancel it'}</button><button class="btn btn-ghost-dark" data-keep>Keep it</button></div></div>` : ''}

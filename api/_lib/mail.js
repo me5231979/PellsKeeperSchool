@@ -31,6 +31,8 @@ const facts = (s, b) => ({ facts: [['Keeper', b.keeper], ['When', when(s)], ['Wh
 
 const PARENT = {
   held: (s, b, x) => [x.moved ? `Moved, still held: ${when(s)}` : `Held: ${when(s)}`, [x.moved ? `Laurie moved this session. ${b.keeper} still has a spot at the new time.` : `${b.keeper} has a spot, and it’s off the site for everyone else.`, facts(s, b), `Laurie looks at every booking. You’ll get an email with the ${s.place ? 'details' : 'location'} and a calendar hold once Laurie says yes.`, { buttons: [['See or cancel this booking', links(b).mine, true]] }]],
+  check: (s, b) => [`One tap to keep it: ${when(s)}`, [`${b.keeper}’s spot is held until ${byWhen(new Date(b.offer_until))}. Tap the button to keep it, and Laurie will get your booking.`, facts(s, b), { buttons: [['Keep the spot', links(b).mine]] }, 'We only ask the first time you book, to be sure this address is yours. If you didn’t book this, do nothing and the spot opens up again.']],
+  already: (s, b) => [`Already booked: ${when(s)}`, [b.status === 'waiting' ? `${b.keeper} is already on the waitlist for this one, so nothing changed.` : `${b.keeper} already has a spot in this one, so nothing changed.`, facts(s, b), { buttons: [['See or cancel this booking', links(b).mine, true]] }]],
   confirmed: (s, b) => [`Confirmed: ${when(s)}, ${s.place}`, [`${b.keeper} is in. See you there!`, facts(s, b), { buttons: [['Add to Google Calendar', googleLink(s, b)], ['iPhone or other calendar', `${siteUrl()}/api/calendar?t=${token('calendar', b.id)}`, true]] }, 'Something came up? Give the spot back so another keeper can have it.', { buttons: [['See or cancel this booking', links(b).mine, true]] }]],
   moved: (s, b, x) => [`Changed: ${b.keeper}’s session is now ${when(s)}, ${s.place}`, [x.said || 'Laurie changed this session. Here’s where it stands now.', facts(s, b), 'If you added it to your calendar from our email, the hold should move by itself. If you added it with a button, delete the old one and add this.', { buttons: [['Add to Google Calendar', googleLink(s, b)], ['iPhone or other calendar', `${siteUrl()}/api/calendar?t=${token('calendar', b.id)}`, true], ['This doesn’t work for us', links(b).mine, true]] }]],
   declined: (s, b) => [`Not this one: ${when(s)}`, [`Laurie can’t take ${b.keeper} at that time.`, ...(b.reason ? [`Laurie says: ${b.reason}`] : []), 'The spot is released and nothing is owed. Other times are on the site, or text Laurie and work one out.', { buttons: [['See open times', `${siteUrl()}/#private`], ['Text Laurie', SMS, true]] }]],
@@ -46,7 +48,7 @@ const COACH = {
   dropped: (s, b) => [`${b.keeper} canceled: ${when(s)}`, [`${b.parent || 'The family'} gave the spot back. It’s open on the site again, or offered to the waitlist first.`, { buttons: [['See your week', `${siteUrl()}/coach`, true]] }]],
   noweek: () => ['Your week isn’t posted yet', ['Families get the open times at 6 tonight. Paste your week and it goes out by itself.', { buttons: [['Post the week', `${siteUrl()}/coach`]] }, 'If nothing is posted by 6, no email goes out.']],
   stopped: () => ['Booking texts to your phone are off', ['Your phone sent STOP, CANCEL, END or QUIT to the booking number, and phone companies treat those as “never text me again”. New requests come by email until you turn texts back on.', 'To turn them on, text START to the booking number.', { buttons: [['See your week', `${siteUrl()}/coach`, true]] }]],
-  link: (_s, _b, x) => ['Your link to the booking page', ['Open this on the phone you use for Pells. That phone stays signed in.', { buttons: [['Open my week', x.url]] }, 'Didn’t ask for this? You can ignore it.']],
+  link: (_s, _b, x) => ['Your link to the booking page', ['Open this on the phone you use for Pells. That phone stays signed in.', { buttons: [['Open my week', x.url]] }, 'The link works once, for half an hour. Didn’t ask for this? You can ignore it.']],
 };
 
 // ---------- Texts ----------
@@ -55,6 +57,7 @@ export const plain = (t) => String(t).replace(/[’‘]/g, "'").replace(/[“”
 export const pretty = (p) => String(p || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
 export const tiny = (s) => `${weekday(new Date(s.starts_at)).slice(0, 3)} ${shortDate(new Date(s.starts_at))} ${clockTime(new Date(s.starts_at))}`;
 const PARENT_TEXT = {
+  check: (s, b) => `Pells: ${b.keeper}'s spot ${tiny(s)} is held until ${byWhen(new Date(b.offer_until))}. Text TAKE to keep it, or PASS.`,
   held: (s, b, x) => `Pells: ${x.moved ? `Laurie moved this one. ${b.keeper} now has a spot` : `${b.keeper} has a spot`} ${tiny(s)}. Laurie will confirm with the ${s.place ? 'details' : 'location'}. Can't make it? Text DROP.`,
   confirmed: (s, b) => `Pells: ${b.keeper} is in! ${tiny(s)} at ${s.place}. Calendar and changes: ${links(b).mine}`,
   moved: (s, b) => `Pells: change for ${b.keeper}. Now ${tiny(s)} at ${s.place}. Update your calendar: ${links(b).mine}`,
@@ -105,7 +108,7 @@ export async function write(sql, kind, s, b, extra = {}) {
     const p = page(blocks, FOOT);
     await sql(`insert into outbox (kind, once, booking_id, to_addr, subject, body_text, body_html, calendar, calendar_method, next_try, created_at)
       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) on conflict (once) do nothing`,
-    [kind, once, b?.id ?? null, to, subject, p.body_text, p.body_html, method && ics(s, b, method, now), method, now]);
+    [kind, once, extra.loose ? null : b?.id ?? null, to, subject, p.body_text, p.body_html, method && ics(s, b, method, now), method, now]);
   }
   const textOnce = once && `t:${once}`;
   if (coach && COACH_TEXT[kind]) await say(sql, process.env.COACH_PHONE, kind, COACH_TEXT[kind](s, b), { once: textOnce, booking: b?.id, at: daytime(now, 7, 22, s) });

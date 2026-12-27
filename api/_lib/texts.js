@@ -1,5 +1,6 @@
 // The booking number. Families text a time and get it held. Laurie runs the week from her own phone.
 // No guessing machine here: it reads days, times, names and a few words, and says so when it can't.
+import { randomInt } from 'node:crypto';
 import { q, tx } from './db.js';
 import { Say } from './http.js';
 import { clock, HOUR, isoDay, addDays, hourOf, weekday, clockTime, weekdayOfIso, shortDate } from './time.js';
@@ -235,7 +236,8 @@ const MENU = `Text me:
 - MOVE Tue 4pm to 5pm
 - OFF Tue 4pm rain
 Or use `;
-const code = () => 100 + Math.floor(Math.random() * 900);
+const code = () => randomInt(100_000, 1_000_000);
+const TRIES = 5; // wrong codes before the question has to be asked again
 const POLITE_ONLY = /^(\W|thanks?|thank you|thx|please|great|perfect|sounds good|works?)*$/i;
 const people = (n) => `${n} ${n === 1 ? 'family' : 'families'}`;
 
@@ -259,9 +261,12 @@ async function coach(phone, body, sid, me) {
   };
 
   // A code from the last message. Only someone holding this phone has seen it
-  const go = low.match(/^(post|off|place|move)\s+(\d{3})[\s.!]*$/);
+  const go = low.match(/^(post|off|place|move)\s+(\d{3} ?\d{0,4})[\s.!]*$/); // too short or too long is a wrong code too
   if (go) {
-    if (talk !== 'sure' || data.word !== go[1] || data.code !== +go[2]) return 'That code is old. Text it again from the start.';
+    if (talk !== 'sure' || data.word !== go[1] || data.code !== +go[2].replace(' ', '')) {
+      if (talk === 'sure') { const tries = (data.tries || 0) + 1; await (tries >= TRIES ? talkTo(phone, null, null) : q('update phones set talk_data=$2 where phone=$1', [phone, JSON.stringify({ ...data, tries })])); }
+      return 'That code is old. Text it again from the start.';
+    }
     let out;
     if (go[1] === 'post') {
       const r = await core.postWeek(data.sessions, `text-${sid}`);
@@ -322,6 +327,7 @@ async function coach(phone, body, sid, me) {
       return `In: ${r.b.keeper} ${tiny(r.s)} at ${r.s.place}. The time, place and calendar link went out.`;
     }
   }
+  if (/^(link|sign ?in|log ?in)$/.test(low)) return `Your page: ${await core.signinLink()} It works once, for half an hour.`;
   if (/^(menu|\?|commands)$/.test(low)) return `${MENU}${SITE()}/coach`;
   if (/^(week|who|list|schedule)$/.test(low)) {
     const all = await slotsNow();

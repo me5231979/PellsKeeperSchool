@@ -2,7 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { q, at, fresh, parent } from './setup.js';
+import { q, at, fresh, parent, newLink } from './setup.js';
 import { start } from './serve.js';
 import { token } from '../api/_lib/http.js';
 import { closeDb } from '../api/_lib/db.js';
@@ -21,8 +21,15 @@ test('Laurie’s page is shut without the link, and the link opens it', async ()
   for (const a of ['read', 'post', 'answer', 'add', 'slot', 'send', 'families', 'settings', 'dismiss', 'skip']) assert.equal((await post('coach', { action: a })).status, 401, a);
   assert.equal((await post('coach', { action: 'read' }, { cookie: 'pks_coach=made-up' })).status, 401);
   assert.equal((await post('coach', { action: 'signin', key: 'wrong' })).status, 401);
-  const r = await post('coach', { action: 'signin', key: process.env.COACH_KEY });
-  assert.equal(r.status, 200);
+  assert.equal((await post('coach', { action: 'signin', key: process.env.COACH_KEY })).status, 401); // the secret itself is never a way in
+  const old = await newLink(post); at('2027-01-04', '12:31');
+  assert.equal((await post('coach', { action: 'signin', key: old })).status, 401); // half an hour is up
+  const key = await newLink(post);
+  assert.ok(!JSON.stringify(await q('select * from signins')).includes(key), 'only a scrambled copy is kept');
+  const both = await Promise.all([post('coach', { action: 'signin', key }), post('coach', { action: 'signin', key })]);
+  assert.deepEqual(both.map((x) => x.status).sort(), [200, 401]); // a link works once, even pressed twice at the same moment
+  const r = both.find((x) => x.status === 200);
+  at('2027-01-04', '12:00');
   assert.match(r.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
   assert.ok(!r.headers.get('set-cookie').includes(process.env.COACH_KEY));
   cookie = r.headers.get('set-cookie').split(';')[0];
@@ -46,8 +53,12 @@ test('the whole way round: post, two families on one spot, accept, calendar, can
 
   const both = await Promise.all([post('hold', parent({ slot, keeper: 'Maya' })), post('hold', parent({ slot, keeper: 'Zoe', phone: '410-555-0124' }))]);
   assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
-  const won = await both.find((r) => r.status === 200).json();
-  const mine = won.link.split('#')[1];
+  // The answer never carries the way in to the booking. That only goes to the inbox
+  assert.deepEqual(await both.find((r) => r.status === 200).json(), { status: 'held' });
+  const [mail] = await q("select body_text from outbox where kind='check'");
+  const mine = mail.body_text.match(/booking#(\S+)/)[1];
+  assert.equal((await (await post('booking', { t: mine })).json()).check, true); // looking keeps nothing
+  assert.equal((await (await post('booking', { t: mine, action: 'take' })).json()).status, 'held');
   const [b] = await q("select * from bookings where status='held'");
 
   // A parent's link can't answer for Laurie, and a guess gets nowhere
@@ -80,7 +91,7 @@ test('the clock and the pretend phones are shut to strangers', async () => {
   assert.equal((await fetch(`${HOME}/api/cron`)).status, 401);
   assert.equal((await fetch(`${HOME}/api/cron`, { headers: { authorization: 'Bearer nope' } })).status, 401);
   assert.equal((await fetch(`${HOME}/api/cron`, { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } })).status, 200);
-  for (const [k, v] of [['MAIL_MODE', 'live'], ['TEXT_MODE', 'live'], ['VERCEL_ENV', 'production']]) {
+  for (const [k, v] of [['MAIL_MODE', 'live'], ['TEXT_MODE', 'live'], ['VERCEL_ENV', 'production'], ['VERCEL_ENV', ''], ['VERCEL_ENV', 'staging'], ['STANDIN', ''], ['STANDIN', 'true']]) {
     const was = process.env[k]; process.env[k] = v;
     assert.equal((await fetch(`${HOME}/api/standin`)).status, 404, k);
     assert.equal((await post('standin', { from: process.env.COACH_PHONE, body: 'WEEK' })).status, 404, k);
@@ -103,6 +114,14 @@ test('a text only counts with the text service’s own signature', async () => {
   assert.equal((await q("select count(*)::int n from inbound where sid='SM1'"))[0].n, 1);
   globalThis.fetch = real;
   process.env.TEXT_MODE = 'standin'; delete process.env.TWILIO_AUTH_TOKEN;
+});
+
+test('a pile of empty or broken posts doesn’t stop anyone else booking', async () => {
+  const ip = (n) => ({ 'x-real-ip': `10.0.${n >> 8}.${n & 255}` });
+  for (let i = 0; i < 120; i++) assert.equal((await post('hold', i % 2 ? {} : { slot: 'x', website: 'x' }, ip(i))).status, 400);
+  const [s] = await q('select id from slots limit 1');
+  await q('update slots set spots=5 where id=$1', [s.id]);
+  assert.equal((await post('hold', parent({ slot: s.id, phone: '410-555-0155' }), ip(999))).status, 200);
 });
 
 test('stopping the weekly email', async () => {

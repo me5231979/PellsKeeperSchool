@@ -29,4 +29,4 @@ export const start = (port) => new Promise((done) => {
   });
   server.listen(port, () => done(server));
 });
-if (process.argv[1] === fileURLToPath(import.meta.url)) { await start(+process.env.PORT || 3000); console.log('http://localhost:3000'); }
+if (process.argv[1] === fileURLToPath(import.meta.url)) { process.env.VERCEL_ENV ||= 'development'; process.env.STANDIN ||= '1'; await start(+process.env.PORT || 3000); console.log('http://localhost:3000'); }

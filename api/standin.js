@@ -5,8 +5,9 @@ import { tick } from './_lib/core.js';
 import { flush, textLine } from './_lib/mail.js';
 import { randomUUID } from 'node:crypto';
 
-// The preview's pretend phones and inbox. Gone the moment the site is live or anything really sends
-const only = () => { if (process.env.VERCEL_ENV === 'production' || process.env.MAIL_MODE === 'live' || process.env.TEXT_MODE === 'live') throw new Say(404, 'gone', 'Not here.'); };
+// The preview's pretend phones and inbox. They need STANDIN=1 on a preview or on this computer, and nothing that really sends.
+// Anything else, a setting nobody thought of included, keeps them shut
+const only = () => { if (process.env.STANDIN !== '1' || !['preview', 'development'].includes(process.env.VERCEL_ENV) || process.env.MAIL_MODE === 'live' || process.env.TEXT_MODE === 'live') throw new Say(404, 'gone', 'Not here.'); };
 export const GET = handle(async () => {
   only();
   return json({

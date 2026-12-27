@@ -20,13 +20,15 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 ## Rules worth knowing
 
 - A tap holds the spot at once. The session's row is locked while that happens, so the last spot goes to one family.
+- The first time an email address books, the spot is held at once, but the family has 2 hours to tap a button in their email. Laurie is asked after that. Addresses on her list, or that have done it in the last 30 days, skip this. New addresses can hold 12 spots at once between them, so nobody can fill a week with invented bookings.
+- The form never says whether a keeper is already booked. It answers the same, and the family's own inbox gets the note.
 - Laurie has 12 hours, and if that runs out overnight, until 9 AM. No answer counts as a yes if the session has a location. Both are in Settings on `/coach`.
 - Nothing is confirmed without a location.
 - Online booking closes 2 hours before a session.
 - A freed spot goes to the waitlist first. That family has 3 hours, or until 10am if it's night.
 - Links in messages only show a page. Something changes when a person presses a button, so a mail scanner can't answer for anyone.
 - Family details are deleted 30 days after the session. The words of incoming texts are dropped after a day.
-- By text, YES or NO counts only with a number, a keeper's name, or all by itself. Anything longer is never taken as an answer. Big changes need the code from the last text, which only Laurie's own phone has seen.
+- By text, YES or NO counts only with a number, a keeper's name, or all by itself. Anything longer is never taken as an answer. Big changes need the six-digit code from the last text, which only Laurie's own phone has seen. Five wrong ones end it.
 - A parent's text books at once only when it's a day, a time and nothing else. Otherwise it asks first.
 - Texts stop at `TEXT_CAP` parts a day (150), so a flood can't run up a bill. Emails carry on.
 
@@ -35,7 +37,7 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 1. Make a Neon project for the live site and run `api/_lib/schema.sql` in it. Running it again is safe.
 2. In Vercel, Settings > Environment Variables, Production only, add the list below.
 3. Merge to `main`. Vercel starts the half-hour clock from `vercel.json`.
-4. Open `https://SITE/coach#COACH_KEY` once on Laurie's phone. It stays signed in.
+4. On Laurie's phone, open `https://SITE/coach` and press Email me my link, or text LINK to the booking number. The link works once, for half an hour, and that phone stays signed in.
 5. On `/coach`, paste the family list, then the week.
 
 | Name | What |
@@ -54,7 +56,7 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 
 - **A message didn't get through:** it's tried 6 times over about 17 hours, then shows on `/coach` with the family's number to text. Messages stuck for over an hour show there too.
 - **Laurie texts STOP or CANCEL by accident:** phone companies block the number. She gets an email about it, `/coach` says so, and START turns it back on.
-- **Laurie loses the phone:** change `COACH_KEY` and redeploy. Every phone is signed out, and the old link stops working.
+- **Laurie loses the phone:** change `COACH_KEY` and redeploy. Every phone is signed out. She asks for a new link on the next one.
 - **A link got out:** changing `BOOKING_SECRET` ends every link already sent. Families still have their emails.
 - **Turn booking off:** remove `DATABASE_URL` and redeploy. The home page goes back to the Request form.
 - **Undo a release:** in Vercel, Deployments, pick the one before and press Instant Rollback.
@@ -64,4 +66,4 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 
 `npm install`, then a Postgres on this computer and `DATABASE_URL=… npm test`. The tests wipe their database, and refuse any whose name doesn't have `_test` in it. `node test/story.js` prints a whole week as texts, and `node test/soak.js` has everyone press everything at once for 20 seconds. `npm run dev` runs the site at localhost:3000.
 
-On a preview nothing is really sent. `/phones` has pretend phones and an inbox to try it with.
+On a preview nothing is really sent. `/phones` has pretend phones and an inbox to try it with. They need `STANDIN=1` on a preview or on this computer (`npm run dev` sets it), and stay shut everywhere else. Never set `STANDIN` for Production.
