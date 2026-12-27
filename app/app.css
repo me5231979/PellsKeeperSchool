@@ -20,7 +20,7 @@ html:has(.app) { scroll-behavior: auto; }
 .facts dt { color: var(--muted); font-size: .875rem; padding-top: 2px; }
 .facts dd { margin: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
-.row > .btn { flex: 1 1 140px; }
+.row > .btn { flex: 1 1 140px; min-width: max-content; text-align: center; }
 .stack { display: grid; gap: 10px; }
 .btn[disabled] { opacity: .55; cursor: default; transform: none; }
 .field textarea { width: 100%; min-height: 220px; padding: 12px 14px; border: 1.5px solid #CDD1D8; border-radius: var(--radius-sm); font: 400 1rem/1.5 var(--font-body); color: var(--ink); resize: vertical; }
