@@ -59,7 +59,7 @@ try {
       Object.assign(f.style, { width: `${w}px`, height: `${h}px`, transform: paths.length > 1 ? `translate(${i * (w + 12) * k}px, 0) scale(${k})` : `translate(0, ${w * k}px) rotate(-90deg) scale(${k})` });
       f.addEventListener('load', () => {
         const css = document.createElement('style');
-        css.textContent = `* { scrollbar-width: none; }${ask.has('trim') ? ' main > section:not(#private), main > div:not(#private), .footer, .tg, .hero, .strip { display: none !important; }' : ''}`; // phones don't show scrollbars
+        css.textContent = `* { scrollbar-width: none; }${ask.has('trim') && /^\/([?#]|$)/.test(path) ? ' main > section:not(#private), main > div:not(#private), .footer, .tg, .hero, .strip { display: none !important; }' : ''}`; // phones don't show scrollbars
         f.contentDocument.head.append(css);
       });
       $('.stage').append(f);

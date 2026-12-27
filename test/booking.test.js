@@ -238,8 +238,8 @@ test('details are gone 30 days after the session', async () => {
 
 test('a session with no place never borrows the day’s', async () => {
   await fresh(); at('2027-01-04', '12:00');
-  await postWeek([{ date: '2027-01-05', time: '16:00', level: 'black', spots: 3, place: 'Troy Park' }, { date: '2027-01-05', time: '17:00', level: 'red', spots: 1 }]);
-  const [d] = (await publicWeek()).days;
+  await core.postWeek([{ date: '2027-01-05', time: '16:00', level: 'black', spots: 3, place: 'Troy Park' }, { date: '2027-01-05', time: '17:00', level: 'red', spots: 1 }]);
+  const [d] = (await core.publicWeek()).days;
   assert.equal(d.location, 'Troy Park');
   assert.deepEqual(d.sessions.map((s) => s.location), ['Troy Park', 'Location to come']);
   assert.match(d.sessions[1].about, /Location to come/);
