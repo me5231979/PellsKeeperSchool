@@ -3,7 +3,9 @@ export const TZ = 'America/New_York';
 export const HOUR = 3_600_000;
 
 // Tests swap this out. Nothing else in the code asks for the time.
-export const clock = { now: () => new Date() };
+// A preview can run some hours ahead (PREVIEW_CLOCK_HOURS), to try an evening in the morning. The live site never does.
+const ahead = process.env.VERCEL_ENV === 'preview' ? (+process.env.PREVIEW_CLOCK_HOURS || 0) * HOUR : 0;
+export const clock = { now: () => new Date(Date.now() + ahead) };
 
 const parts = (d) => Object.fromEntries(new Intl.DateTimeFormat('en-US', {
   timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'long',
