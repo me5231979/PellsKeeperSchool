@@ -167,7 +167,7 @@ const twice = (btn, words) => {
   if (sure === btn) { sure = null; return true; }
   if (sure) sure.textContent = sure.dataset.was;
   sure = btn; btn.dataset.was = btn.textContent; btn.textContent = words;
-  setTimeout(() => { if (sure === btn) { sure = null; btn.textContent = btn.dataset.was; } }, 6000);
+  setTimeout(() => { if (sure === btn) { sure = null; btn.textContent = btn.dataset.was; } }, 10000);
   return false;
 };
 

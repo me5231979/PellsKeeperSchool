@@ -45,7 +45,7 @@ window.PellsHold = (() => {
     tell('');
     label();
     if (!dlg.open) dlg.showModal();
-    (REMEMBER.map((k) => form.elements[k]).find((el) => !el.value) ? form.elements.keeper : $('[data-h-send]')).focus();
+    (REMEMBER.map((k) => form.elements[k]).find((el) => !el.value) ? form.elements.keeper : $('[data-h-send]')).focus({ preventScroll: true }); // a family we know still sees the day and time first
   };
   const close = () => { if (!busy) dlg.close(); };
   dlg.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
