@@ -2,7 +2,7 @@
 //   /phones                      everything side by side
 //   /phones?phone=+1410…&name=…  one phone, full screen
 //   /phones?mail=ID              one email, full screen
-//   /phones?stage=/coach         any page at phone size, turned on its side and enlarged for pictures
+//   /phones?stage=/coach         any page at phone size, turned on its side and enlarged for pictures. Two or more stand side by side
 import { $, esc, main, api, show, broken, phone } from './kit.js';
 
 const ask = new URLSearchParams(window.location.search);
@@ -50,12 +50,15 @@ main.addEventListener('click', async (e) => { if (e.target.closest('[data-tick]'
 try {
   await (ask.has('stage') ? (async () => {
     await api('standin'); // only exists on the preview
-    const path = ask.get('stage');
-    if (!/^\/(?!\/)/.test(path)) return;
-    const w = +ask.get('w') || 390, h = +ask.get('h') || 844, k = Math.min(window.innerWidth / h, window.innerHeight / w);
-    document.body.innerHTML = '<div class="stage"><iframe title="Phone"></iframe></div>';
-    const f = $('iframe');
-    Object.assign(f.style, { width: `${w}px`, height: `${h}px`, transform: `translate(0, ${w * k}px) rotate(-90deg) scale(${k})` });
-    f.src = path + (ask.get('hash') ? `#${ask.get('hash')}` : '');
+    const paths = ask.getAll('stage').filter((p) => /^\/(?!\/)/.test(p));
+    const w = 390, h = +ask.get('h') || (paths.length > 1 ? 844 : 755);
+    const k = paths.length > 1 ? Math.min(window.innerHeight / h, window.innerWidth / (paths.length * (w + 12))) : Math.min(window.innerWidth / h, window.innerHeight / w);
+    document.body.innerHTML = '<div class="stage"></div>';
+    paths.forEach((path, i) => {
+      const f = Object.assign(document.createElement('iframe'), { title: `Phone ${i + 1}`, src: path });
+      Object.assign(f.style, { width: `${w}px`, height: `${h}px`, transform: paths.length > 1 ? `translate(${i * (w + 12) * k}px, 0) scale(${k})` : `translate(0, ${w * k}px) rotate(-90deg) scale(${k})` });
+      f.addEventListener('load', () => f.contentDocument.documentElement.style.setProperty('scrollbar-width', 'none')); // phones don't show one
+      $('.stage').append(f);
+    });
   })() : draw());
 } catch (x) { broken(x, draw); }
