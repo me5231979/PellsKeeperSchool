@@ -119,7 +119,7 @@ const drawDraft = () => {
     ${draft.sessions.map((s, i) => {
       const head = s.date !== last ? `<h2>${esc(dayName(s.date))}</h2>` : ''; last = s.date;
       return `${head}<div class="read" data-i="${i}">
-        <div class="read-top"><label>Date<input type="date" name="date" value="${esc(s.date)}" required></label><label>Time<input type="time" name="time" value="${esc(s.time)}" required></label><button class="btn btn-line drop" type="button" data-drop="${i}" aria-label="Leave out ${esc(s.line || s.time)}">×</button></div>
+        ${s.line ? `<p class="read-line">${esc(s.line)}</p>` : ''}<div class="read-top"><label>Date<input type="date" name="date" value="${esc(s.date)}" required></label><label>Time<input type="time" name="time" value="${esc(s.time)}" required></label><button class="btn btn-line drop" type="button" data-drop="${i}" aria-label="Leave out ${esc(s.line || s.time)}">×</button></div>
         <div class="read-more"><label>Group<select name="level">${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}"${k === s.level ? ' selected' : ''}>${v}</option>`).join('')}</select></label><label>Open spots<input type="number" name="spots" inputmode="numeric" min="0" max="20" value="${s.spots}" required></label></div>
         <label>Location<input name="place" maxlength="80" value="${esc(s.place || '')}" placeholder="Not set yet"></label>
         ${s.label ? `<label>Name<input name="label" maxlength="40" value="${esc(s.label)}"></label>` : ''}</div>`;

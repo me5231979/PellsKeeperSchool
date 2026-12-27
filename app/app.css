@@ -1,4 +1,5 @@
 /* The booking pages: a family's booking, Laurie's answer, Laurie's week. Built from the tokens in styles.css */
+html:has(.app) { scroll-behavior: auto; }
 .app { background: var(--mist); min-height: 100dvh; }
 .app-top { background: var(--ink); color: #fff; }
 .app-top a { display: flex; align-items: center; gap: 8px; width: min(640px, 100% - 32px); min-height: 56px; margin: 0 auto; font: 600 1.125rem/1 var(--font-display); letter-spacing: .03em; text-transform: uppercase; text-decoration: none; }
@@ -57,9 +58,10 @@
 .fold > summary { display: flex; align-items: center; min-height: 48px; font-weight: 600; color: var(--red-ink); cursor: pointer; }
 .fold > div { display: grid; gap: 12px; padding-bottom: 8px; }
 .read { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
-.read-top { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 8px; }
+.read-line { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.read-top { display: grid; grid-template-columns: 1.3fr 1fr 44px; gap: 8px; }
 .read-more { display: grid; grid-template-columns: 1.2fr .8fr; gap: 8px; }
-.read input, .read select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1.5px solid #CDD1D8; border-radius: 8px; font: 400 1rem/1.2 var(--font-body); color: var(--ink); background: #fff; }
+.read input, .read select { width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1.5px solid #CDD1D8; border-radius: 8px; font: 400 1rem/1.2 var(--font-body); color: var(--ink); background: #fff; }
 .read label { display: grid; gap: 4px; font-size: .8125rem; font-weight: 600; color: var(--muted); }
 .read .drop { align-self: end; min-height: 44px; padding: 0; border-radius: 8px; font-size: 1.125rem; }
 .places { display: flex; flex-wrap: wrap; gap: 8px; }
