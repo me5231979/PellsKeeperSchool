@@ -97,7 +97,7 @@ const draw = (keep = []) => {
   const ask = needs();
   const days = [...Map.groupBy(week.slots, (s) => s.date).values()];
   show(`<h1>My week</h1>
-    ${week.standin ? '<p class="muted">Preview. Nothing is really emailed or texted.</p>' : ''}
+    ${week.standin ? '<p class="muted" data-preview>Preview. Nothing is really emailed or texted.</p>' : ''}
     ${troubles()}
     ${ask.length ? `<h2>Needs your answer<span class="count">${ask.length}</span></h2>${ask.map(askCard).join('')}` : week.slots.length ? '<p class="say">Nothing needs your answer.</p>' : ''}
     ${days.length ? `<h2>Week at a glance</h2>${days.map((d) => `<section class="card day"><h3>${esc(d[0].day)}</h3>${d.map(slot).join('')}</section>`).join('')}` : ''}
