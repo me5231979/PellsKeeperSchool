@@ -303,7 +303,7 @@ test('a new family’s spot is held at once, but it isn’t theirs, and Laurie i
   assert.equal(told, 'held');
   assert.equal((await core.publicWeek()).days[0].sessions[0].booked, true);
   assert.equal((await mails('request')).length, 0);
-  assert.match((await mails('check'))[0].subject, /One tap to keep it/);
+  assert.match((await mails('check'))[0].subject, /Keep your spot/);
   assert.match((await texts('+14105550123'))[0], /Text TAKE to keep it/);
   assert.equal((await q('select 1 from families')).length, 0); // nor signed up for anything
   await core.parentAct(b.id, 'take', { mailed: true });

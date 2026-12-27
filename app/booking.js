@@ -14,7 +14,7 @@ const HEAD = {
   passed: ['Passed on', 'gold', () => 'The spot went to the next family.'],
 };
 const CHECK = {
-  offered: ['One tap left', 'alert', (b) => `${b.keeper}’s spot is held until ${b.until}. Keep it, and Laurie gets your booking.`],
+  offered: ['Keep this spot?', 'alert', (b) => `It’s held for ${b.keeper} until ${b.until}. Press Keep the spot, and it goes to Laurie.`],
   passed: ['Not kept', 'gold', () => 'This spot wasn’t kept in time, so it’s open to everyone again.'],
 };
 const draw = (b) => {
