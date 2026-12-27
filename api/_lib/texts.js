@@ -43,14 +43,25 @@ const YEARS = { kindergarten: 'K', freshman: '9', sophomore: '10', junior: '11',
 const POLITE = /\b(thanks?|thank you|thx|ty|please|pls|hi|hey|hello|ok|okay|yes|yep|sure|sorry)\b/gi;
 const NOT_A_NAME = /\b(how|much|many|what|when|where|which|why|who|cost|price|pay|no|not|actually|wait|can|could|do|does|you|we|i|at|on|to|open|spots?|times?|book|today|tomorrow|tonight|(sun|mon|tue|wed|thu|fri|sat)(day|s|r|rs|nes|ur|sday|nesday|rsday|urday)?)\b/i;
 // "Maya 7", "It's Maya, 7th grade", "Maya Lee grade 10", "Zoe, freshman"
-export function readWho(text) {
+const asName = (s, field) => { try { return s && !NOT_A_NAME.test(s) ? core.checkName(s, field, '') : null; } catch { return null; } };
+// The parent signing the text: "This is Sam", "I'm Sam", "Sam here"
+const SIGNED = /(?:^|[\s,.;!-])(?:(?:this is|i'?m|i am|my name is|my name'?s)\s+([a-z][a-z'-]+(?:\s+[A-Z][A-Za-z'-]+)?)|([a-z][a-z'-]+) here)\b/i;
+// "known" is the keeper we already have when all we asked for is the grade
+export function readWho(text, known) {
   let t = plain(text).replace(/\s+/g, ' ').trim();
+  const signed = t.match(SIGNED);
+  if (signed) {
+    const without = readWho(t.replace(signed[0], ' '));
+    // With no other name in sight, the one after "this is" is the keeper
+    if (known || without.keeper) return { ...without, parent: /^[A-Z]/.test(signed[1] || signed[2]) ? asName(signed[1] || signed[2], 'parent') : null };
+  }
   const year = t.match(/\b(kindergarten|freshman|sophomore|junior|senior|college)\b/i) || t.match(/(?:^|[\s,])(k)[\s.!]*$/i);
   if (year) t = t.replace(year[0], ' ');
   const grade = year ? YEARS[year[1].toLowerCase()] || 'K' : readAsk(t.replace(/\b(\d{1,2})\b(?!\s*(?:st|nd|rd|th|:|am|pm))/i, 'grade $1'), '2000-01-01').grade;
-  const name = t.replace(GRADE, ' ').replace(POLITE, ' ').replace(/\b(?:it'?s|this is|her name is|his name is|for|my (?:son|daughter|keeper)|name|is|grader?|in|she'?s|he'?s|they'?re|she|he|they|the|goes to|a|and)\b/gi, ' ').replace(/[\d,.!?:;"()/-]+/g, ' ').replace(/\s+/g, ' ').trim();
-  let keeper = null;
-  try { if (name && !NOT_A_NAME.test(name)) keeper = core.checkName(name, 'keeper', ''); } catch { /* not a name */ }
+  const name = t.replace(GRADE, ' ').replace(POLITE, ' ').replace(/\b(?:it'?s|this is|i'm|i am|my name is|her name is|his name is|for|my (?:son|daughter|keeper)|name|is|grader?|in|she'?s|he'?s|they'?re|she|he|they|the|goes to|a|and)\b/gi, ' ').replace(/[\d,.!?:;"()/-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const keeper = asName(name, 'keeper');
+  // "6th. Sam" after "What grade is Leo in?" is an answer and a signature, not another keeper
+  if (known && keeper && grade && keeper.toLowerCase() !== known.toLowerCase() && /^[^a-z]*(?:grade\s*)?\d{1,2}(?:st|nd|rd|th)?\b/i.test(t)) return { keeper: null, grade, parent: keeper };
   return { keeper: keeper && keeper[0].toUpperCase() + keeper.slice(1), grade };
 }
 // Everything in a text that isn't the day, the time or a word people wrap around them. Nothing left means it's a plain ask
@@ -128,9 +139,9 @@ async function family(phone, body, sid, me) {
   if (talk === 'who') {
     if (fresh.day) await core.parentAct(data.booking, 'cancel').catch(() => {}); // they've moved on to another time, so the first one goes back
     else {
-      const got = readWho(body);
-      const who = { keeper: (got.grade && got.keeper) || data.keeper || got.keeper, grade: got.grade || data.grade };
-      if (!got.keeper && !got.grade) return `First, your keeper's first name and grade, like: Maya 7. For questions, text Laurie at ${LAURIE}.`;
+      const got = readWho(body, data.keeper);
+      const who = { keeper: (got.grade && got.keeper) || data.keeper || got.keeper, grade: got.grade || data.grade, ...(got.parent || data.parent ? { parent: got.parent || data.parent } : {}) };
+      if (!got.keeper && !got.grade && !got.parent) return `First, your keeper's first name and grade, like: Maya 7. For questions, text Laurie at ${LAURIE}.`;
       if (who.keeper && who.grade) {
         await core.finishHold(data.booking, who);
         await talkTo(phone, null, null);

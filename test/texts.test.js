@@ -236,6 +236,14 @@ test('names and grades people really send', async () => {
   await sends('+14105550124', 'Actually wednesday at 4'); await sends('+14105550124', 'Leo 4');
   assert.deepEqual((await q("select s.starts_at from bookings b join slots s on s.id=b.slot_id where keeper='Leo'")).map((r) => r.starts_at.toISOString()), ['2027-01-06T21:00:00.000Z']);
 });
+test('a parent who signs the text is not booked as the keeper', async () => {
+  for (const [t, known, keeper, parent] of [['6th. This is Sam', 'Leo', null, 'Sam'], ["6th, I'm Sam", 'Leo', null, 'Sam'], ['Sam here, 6th', 'Leo', null, 'Sam'], ['6th - Sam', 'Leo', null, 'Sam'], ['6th', 'Leo', null, undefined], ['Maya 6', 'Leo', 'Maya', undefined], ['This is Sam. Leo, 6th', null, 'Leo', 'Sam'], ['This is Zoe, 6th grade', null, 'Zoe', undefined], ["I'm Zoe, 6th", null, 'Zoe', undefined]]) {
+    const r = readWho(t, known);
+    assert.deepEqual([r.keeper, r.grade, r.parent], [keeper, '6', parent], t);
+  }
+  await post(); await sends('+14105550124', 'Can Leo do Tuesday 4pm?'); await sends('+14105550124', '6th. This is Sam');
+  assert.deepEqual((await q('select keeper, grade, parent from bookings')).map((r) => [r.keeper, r.grade, r.parent]), [['Leo', '6', 'Sam']]);
+});
 test('if Laurie stops her own texts, she hears about it by email', async () => {
   await maya(); await sends(LAURIE, 'Cancel');
   assert.equal((await mails('stopped')).length, 1);
