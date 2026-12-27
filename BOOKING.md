@@ -1,0 +1,64 @@
+# Online booking
+
+Families hold a spot from the site, the Sunday email or a text. Laurie says yes or no from a text, an email or `/coach`. One table (`slots`) feeds the site, the email and the texts, so they always show the same times.
+
+## How it runs
+
+| What | Where |
+|---|---|
+| The rules: holding, accepting, waitlist, moving, the half-hour clock | `api/_lib/core.js` |
+| Reading and answering texts | `api/_lib/texts.js` |
+| Words of every email and text, and sending them | `api/_lib/mail.js` |
+| Reading the week Laurie pastes | `api/_lib/read-week.js` |
+| Calendar holds | `api/_lib/calendar.js` |
+| Tables | `api/_lib/schema.sql` |
+| The booking sheet on the home page | `app/hold.js` |
+| A family's booking, Laurie's answer, Laurie's week | `booking.html`, `answer.html`, `coach.html` with `app/*.js` |
+
+If booking isn't switched on, or the database can't be reached, the home page shows `private-sessions.js` and the old Request form.
+
+## Rules worth knowing
+
+- A tap holds the spot at once. The session's row is locked while that happens, so the last spot goes to one family.
+- Laurie has 12 hours. No answer counts as a yes if the session has a location. Both are in Settings on `/coach`.
+- Nothing is confirmed without a location.
+- Online booking closes 2 hours before a session.
+- A freed spot goes to the waitlist first. That family has 3 hours, or until 10am if it's night.
+- Links in messages only show a page. Something changes when a person presses a button, so a mail scanner can't answer for anyone.
+- Family details are deleted 30 days after the session. The words of incoming texts are dropped after a day.
+- Texts stop at `TEXT_CAP` parts a day (150), so a flood can't run up a bill. Emails carry on.
+
+## Switching it on
+
+1. Make a Neon project for the live site and run `api/_lib/schema.sql` in it. Running it again is safe.
+2. In Vercel, Settings > Environment Variables, Production only, add the list below.
+3. Merge to `main`. Vercel starts the half-hour clock from `vercel.json`.
+4. Open `https://SITE/coach#COACH_KEY` once on Laurie's phone. It stays signed in.
+5. On `/coach`, paste the family list, then the week.
+
+| Name | What |
+|---|---|
+| `DATABASE_URL` | Neon's pooled address, ending `?sslmode=verify-full` |
+| `BOOKING_SECRET`, `COACH_KEY`, `CRON_SECRET` | Three different random strings: `openssl rand -hex 24` |
+| `SITE_URL` | `https://pellskeeperschool.com`, no slash at the end |
+| `COACH_EMAIL`, `COACH_PHONE` | Where Laurie's requests go. Phone as `+19085550123` |
+| `MAIL_MODE` | `live`. Anything else writes emails down and sends nothing |
+| `RESEND_API_KEY`, `MAIL_FROM` | From Resend, after the domain is verified. `Pells Keeper School <bookings@pellskeeperschool.com>` |
+| `MAIL_ADDRESS` | The postal address the law wants at the bottom of the Sunday email |
+| `TEXT_MODE` | `off` until the number is approved, then `live` |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | From Twilio. In Twilio, point the number's incoming messages at `https://SITE/api/sms` |
+
+## When something goes wrong
+
+- **A message didn't get through:** it's tried 6 times over about 17 hours, then shows on `/coach` with the family's number to text.
+- **Laurie loses the phone:** change `COACH_KEY` and redeploy. Every phone is signed out, and the old link stops working.
+- **A link got out:** changing `BOOKING_SECRET` ends every link already sent. Families still have their emails.
+- **Turn booking off:** remove `DATABASE_URL` and redeploy. The home page goes back to the Request form.
+- **Undo a release:** in Vercel, Deployments, pick the one before and press Instant Rollback.
+- **Logs** hold an id and the kind of error, never what a family typed.
+
+## Working on it
+
+`npm install`, then a Postgres on this computer and `DATABASE_URL=… npm test`. The tests wipe their database, and refuse any whose name doesn't have `_test` in it. `npm run dev` runs the site at localhost:3000.
+
+On a preview nothing is really sent. `/phones` has pretend phones and an inbox to try it with.

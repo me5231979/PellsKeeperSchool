@@ -1,6 +1,6 @@
 # Pells Keeper School website
 
-Static marketing site for Pells Keeper School, a goalkeeper-only training school in Howard County, Maryland, run by Laurie Pells George. It is plain HTML, CSS and JS with no build step, hosted on Vercel from the `main` branch.
+Marketing site with online booking for Pells Keeper School, a goalkeeper-only training school in Howard County, Maryland, run by Laurie Pells George. It is plain HTML, CSS and JS with no build step, plus a small server part in `api/` for booking, hosted on Vercel from the `main` branch.
 
 The person asking for changes is usually Laurie, who is not a developer. Keep replies short and plain. Confirm what changed in a sentence or two, with no code talk.
 
@@ -12,6 +12,7 @@ The person asking for changes is usually Laurie, who is not a developer. Keep re
 | Camp cards, About, FAQ, testimonials, all page text | `index.html` |
 | Styles (colors and fonts are tokens at the top in `:root`) | `styles.css` |
 | Filters, schedule rendering, nav | `main.js` |
+| Online booking, emails, texts and Laurie's page | `api/`, `app/`, see `BOOKING.md` |
 | Photos and logo | `assets/img/` (WebP, max 1600px wide) |
 
 ## Common requests
@@ -41,16 +42,20 @@ The person asking for changes is usually Laurie, who is not a developer. Keep re
 
 **Testimonials, FAQ, About**: edit the matching section in `index.html`. Keep quotes in the family's own words.
 
+**Once online booking is on**, the week isn't edited in `private-sessions.js`. Laurie posts it at `/coach` or by text, and that file is only the fallback.
+
 ## Rules
 
 - Contact email is `pellsgkschool@gmail.com`. Every email link pre-fills a body that asks for the parent's name and best phone number. Booking phone (call/text) is `(908) 338-7026`. Instagram is `@pellsgkschool`.
 - Keep the existing look: brand red, black, Maryland gold; Barlow Condensed headings; Inter body text. Reuse existing classes and don't add new libraries or frameworks.
 - Every `<svg>` needs `width` and `height` attributes. Every image needs `alt` text, `width` and `height`.
+- Never put a family's name, email or number in this repo. It's public. Made-up ones only, in tests.
 - Don't invent facts (dates, prices, credentials). If something is unclear, ask Laurie.
 
 ## Before saving
 
 1. Run `node --check private-sessions.js && node --check main.js`. A syntax error blanks the schedule.
+   If anything in `api/` or `app/` changed, run `npm test` too (see `BOOKING.md`).
 2. If a browser is available, open `index.html` and check that the changed section renders with no console errors at desktop and phone widths.
 3. There are no cache version tags to bump; Vercel serves fresh HTML, CSS and JS.
 4. Commit with a short message that says what changed (e.g. "Private: Tue 5pm booked").
