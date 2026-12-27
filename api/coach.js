@@ -34,7 +34,7 @@ export const POST = handle(async (request) => {
   switch (d.action) {
     case 'signout': return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
     case 'read': return json(readWeek(String(d.text || '').slice(0, 20_000), isoDay(clock.now()), (await q('select open_spots from settings'))[0].open_spots));
-    case 'post': said = await core.postWeek(d.sessions); break;
+    case 'post': said = await core.postWeek(d.sessions, d.id); break;
     case 'answer': await core.answer(String(d.id), d.yes === true, { reason: d.reason, place: d.place, keepClosed: d.keepClosed === true }); break;
     case 'add': await core.addTexted(d); break;
     case 'slot': await core.changeSlot(d); break;

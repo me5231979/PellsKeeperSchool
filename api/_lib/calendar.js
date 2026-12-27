@@ -1,5 +1,3 @@
-import { token, siteUrl } from './http.js';
-
 const stamp = (d) => new Date(d).toISOString().replace(/[-:]|\.\d{3}/g, '');
 const text = (t) => String(t).replace(/\\/g, '\\\\').replace(/[,;]/g, (c) => `\\${c}`).replace(/\r?\n/g, '\\n');
 const fold = (line) => { // calendar files allow 75 bytes a line
@@ -17,7 +15,7 @@ export function ics(slot, booking, method, now) {
     'BEGIN:VEVENT', `UID:${booking.id}@pellskeeperschool.com`, `SEQUENCE:${slot.version * 2 + (method === 'CANCEL' ? 1 : 0)}`,
     `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(slot.starts_at)}`, `DTEND:${stamp(endOf(slot))}`,
     `SUMMARY:${text(`Keeper training: ${booking.keeper}`)}`, `LOCATION:${text(slot.place || '')}`,
-    `DESCRIPTION:${text(`Pells Keeper School with Laurie. See or cancel: ${siteUrl()}/booking#${token('parent', booking.id)}`)}`,
+    `DESCRIPTION:${text('Pells Keeper School with Laurie. To change or cancel, use the link in your email or text.')}`,
     `STATUS:${method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED'}`,
     ...(invite ? [`ORGANIZER;CN=Pells Keeper School:mailto:${addr()}`, `ATTENDEE;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:${booking.email}`] : []),
     'END:VEVENT', 'END:VCALENDAR', ''].map(fold).join('\r\n');

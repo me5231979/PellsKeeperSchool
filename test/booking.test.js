@@ -244,3 +244,42 @@ test('a session with no place never borrows the day’s', async () => {
   assert.deepEqual(d.sessions.map((s) => s.location), ['Troy Park', 'Location to come']);
   assert.match(d.sessions[1].about, /Location to come/);
 });
+
+test('the form can’t be pointed at a stranger over and over', async () => {
+  const s = await slot({ spots: 20 }); let n = 0;
+  for (let i = 0; i < 15; i++) { try { const { b } = await core.hold(parent({ slot: s.id, email: 'victim@example.com', phone: '410-555-0177', texts: true })); await core.parentAct(b.id, 'cancel'); n++; } catch (e) { assert.equal(e.code, 'slow'); } }
+  assert.equal(n, 12);
+  await assert.rejects(core.hold(parent({ slot: s.id, keeper: 'Call Bank Security now please' })), { code: 'field' });
+});
+test('posting the same week twice doesn’t add spots', async () => {
+  const list = [{ date: '2027-01-05', time: '16:00', level: 'red', spots: 1, place: 'Troy Park' }];
+  await core.postWeek(list, 'draft-00000001');
+  const [s] = await q('select id from slots');
+  await core.hold(parent({ slot: s.id }));
+  assert.equal((await core.postWeek(list, 'draft-00000001')).again, true);
+  await assert.rejects(core.hold(parent({ slot: s.id, keeper: 'Zoe', phone: '410-555-0188' })), { code: 'taken' });
+});
+test('news that was overtaken isn’t sent', async () => {
+  const s = await slot(); const { b } = await core.hold(parent({ slot: s.id }));
+  await core.answer(b.id, true); await core.changeSlot({ slot: s.id, time: '17:00' }); await core.changeSlot({ slot: s.id, off: true });
+  await flush(50);
+  assert.deepEqual((await q("select kind, status from outbox where to_addr like 'dana%' order by id")).map((r) => `${r.kind} ${r.status}`), ['held skipped', 'confirmed skipped', 'moved skipped', 'calledoff standin']);
+});
+test('messages that are stuck show up for Laurie within the hour', async () => {
+  const s = await slot(); await core.hold(parent({ slot: s.id }));
+  process.env.MAIL_MODE = 'live'; const real = senders.email; senders.email = async () => { throw new Error('http 401'); };
+  try { await flush(10); } finally { senders.email = real; process.env.MAIL_MODE = 'standin'; }
+  assert.equal((await core.coachWeek()).late, 0);
+  at('2027-01-04', '11:30'); assert.ok((await core.coachWeek()).late > 0);
+});
+test('nobody can put someone back on the Sunday list but themselves', async () => {
+  const s = await slot({ spots: 5 });
+  await core.addFamilies('gone@example.com'); await q('update families set unsub_at=now()');
+  await core.hold(parent({ slot: s.id, email: 'gone@example.com', weekly: true }));
+  assert.ok((await q('select unsub_at from families'))[0].unsub_at);
+});
+test('sent by hand on Saturday, the Sunday email doesn’t go again', async () => {
+  at('2027-01-09', '19:00'); await slot({ date: '2027-01-12' }); await core.addFamilies('a@example.com');
+  await core.sendWeek(); at('2027-01-10', '18:10'); await core.tick();
+  assert.equal((await mails('week')).length, 1);
+});

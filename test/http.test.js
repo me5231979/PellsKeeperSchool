@@ -107,7 +107,7 @@ test('a text only counts with the text service’s own signature', async () => {
 
 test('stopping the weekly email', async () => {
   await coach({ action: 'families', text: 'One@Example.com, two@example.com' });
-  const t = token('unsub', Buffer.from('one@example.com').toString('base64url'));
+  const t = token('unsub', (await q('select id from families where email=$1', ['one@example.com']))[0].id);
   assert.equal((await fetch(`${HOME}/api/unsubscribe?t=${t}`, { method: 'POST', body: 'List-Unsubscribe=One-Click', headers: { 'content-type': 'application/x-www-form-urlencoded' } })).status, 200);
   assert.equal((await q('select unsub_at from families where email=$1', ['one@example.com']))[0].unsub_at !== null, true);
   assert.equal((await post('unsubscribe', { t: 'x.y' })).status, 404);

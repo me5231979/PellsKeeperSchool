@@ -6,8 +6,14 @@ let draft = null;   // the week being read and checked before it's posted
 let typed = '';     // what Laurie pasted, kept if the page redraws
 const open = new Set(); // sessions Laurie has unfolded
 const KEEP = 'pks-week-draft';
-try { typed = localStorage.getItem(KEEP) || ''; } catch { /* storage off */ }
-const keepTyped = (t) => { typed = t; try { if (t) localStorage.setItem(KEEP, t); else localStorage.removeItem(KEEP); } catch { /* storage off */ } };
+const store = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* storage off */ } };
+try {
+  typed = localStorage.getItem(KEEP) || '';
+  const d = JSON.parse(localStorage.getItem(`${KEEP}-read`) || 'null'); // a week that was read but not posted yet
+  if (d && Date.now() - d.at < 24 * 3600_000) draft = d.draft;
+} catch { /* storage off */ }
+const keepDraft = () => store(`${KEEP}-read`, draft && JSON.stringify({ at: Date.now(), draft }));
+const keepTyped = (t) => { typed = t; store(KEEP, t); };
 
 const grade = (g) => (!g ? '' : g === 'College' ? 'college' : g === 'K' ? 'kindergarten' : `grade ${g}`);
 const at = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).replace(':00', '');
@@ -81,10 +87,13 @@ const emailCard = () => {
     <p class="say say-bad" role="alert" data-err hidden></p></section>`;
 };
 const FAIL = { confirmed: 'confirmation', held: 'booking note', declined: 'decline', moved: 'change', calledoff: 'cancellation', week: 'Sunday email', request: 'request to you', offered: 'waitlist offer', released: 'release note' };
-const troubles = () => `${week.stuck ? '<div class="card card-alert"><p><strong>Reminders and the Sunday email have stopped running.</strong> Bookings still work. Let the person who looks after the site know.</p></div>' : ''}
+const troubles = () => `${week.textsStopped ? '<div class="card card-alert"><p><strong>Booking texts to your phone are off.</strong> Your phone sent STOP or CANCEL to the booking number. Text START to it to turn them back on.</p></div>' : ''}${week.late ? `<div class="card card-alert"><p><strong>${plural(week.late, 'message is', 'messages are')} stuck.</strong> They’re being tried again. If this is still here in a few hours, let the person who looks after the site know.</p></div>` : ''}${week.stuck ? '<div class="card card-alert"><p><strong>Reminders and the Sunday email have stopped running.</strong> Bookings still work. Let the person who looks after the site know.</p></div>' : ''}
   ${week.failed.length ? `<section class="card card-alert" aria-labelledby="bad-h"><h2 id="bad-h">Didn’t get through</h2>${week.failed.map((f) => `<div class="who"><div>${esc(f.keeper ? `${f.keeper}’s ${FAIL[f.kind] || 'message'}` : FAIL[f.kind] || 'A message')} to ${esc(phone(f.to_addr))}<small>${f.phone ? `Text them: <a href="sms:${esc(f.phone)}">${esc(phone(f.phone))}</a>` : 'Check the address'}</small></div><button class="btn btn-line" data-dismiss="${f.id}">Done</button></div>`).join('')}</section>` : ''}`;
 
-const draw = () => {
+// Anything half-typed stays where it was when the page is drawn again
+const changed = (f) => (f.tagName === 'SELECT' ? [...f.options].some((o) => o.selected !== o.defaultSelected && o.defaultSelected) : f.value !== f.defaultValue);
+const halfTyped = (but) => $$('input[id],textarea[id],select[id]', main).filter((f) => f.id !== 'week' && !but?.contains(f) && changed(f)).map((f) => [f.id, f.value]);
+const draw = (keep = []) => {
   const ask = needs();
   const days = [...Map.groupBy(week.slots, (s) => s.date).values()];
   show(`<h1>My week</h1>
@@ -102,6 +111,12 @@ const draw = () => {
       <div class="field"><label for="spots">Spots in a session you just call “open”</label><input id="spots" name="open_spots" type="number" inputmode="numeric" min="1" max="20" value="${week.settings.open_spots}" required></div>
       <p class="say say-bad" role="alert" data-err hidden></p><button class="btn btn-dark" type="submit">Save</button></form>
       <button class="link" data-signout style="margin-top:18px">Sign this phone out</button></details>`);
+  keep.forEach(([id, v]) => {
+    const f = document.getElementById(id);
+    if (!f) return;
+    f.value = v;
+    for (let d = f.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  });
 };
 
 // ---------- Checking the week before it's posted ----------
@@ -141,7 +156,8 @@ const act = async (btn, data, done) => {
   try {
     const y = window.scrollY;
     const r = await press(btn, () => api('coach', data));
-    week = r.week; draw(); window.scrollTo(0, y);
+    const keep = halfTyped(btn.closest('form'));
+    week = r.week; draw(keep); window.scrollTo(0, y);
     if (done) toast(typeof done === 'function' ? done(r.said) : done);
   } catch (x) { fail(btn, x); }
 };
@@ -156,7 +172,7 @@ const twice = (btn, words) => {
 };
 
 main.addEventListener('toggle', (e) => { const d = e.target.closest?.('.slot'); if (d && e.target === d) open[d.open ? 'add' : 'delete'](d.dataset.slot); }, true);
-main.addEventListener('input', (e) => { if (e.target.id === 'week') keepTyped(e.target.value); });
+main.addEventListener('input', (e) => { if (e.target.id === 'week') keepTyped(e.target.value); else if (draft && e.target.closest('[data-post]')) { readDraft(); keepDraft(); } });
 main.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -172,8 +188,8 @@ main.addEventListener('click', async (e) => {
   else if (d.send !== undefined) { if (twice(b, `Yes, send to ${plural(week.email.families, 'family', 'families')}`)) act(b, { action: 'send' }, (s) => `On its way to ${plural(s.sent, 'family', 'families')}.`); }
   else if (d.skip !== undefined) act(b, { action: 'skip', on: d.skip === '1' }, d.skip ? 'Skipped.' : 'It’s back on.');
   else if (d.dismiss) act(b, { action: 'dismiss', id: +d.dismiss });
-  else if (d.drop) { readDraft(); draft.sessions.splice(+d.drop, 1); if (draft.sessions.length) { const y = window.scrollY; drawDraft(); window.scrollTo(0, y); } else { draft = null; draw(); } }
-  else if (d.back !== undefined) { draft = null; draw(); $('#week').scrollIntoView({ block: 'center' }); }
+  else if (d.drop) { readDraft(); draft.sessions.splice(+d.drop, 1); if (draft.sessions.length) { const y = window.scrollY; drawDraft(); window.scrollTo(0, y); } else { draft = null; draw(); } keepDraft(); }
+  else if (d.back !== undefined) { draft = null; keepDraft(); draw(); $('#week').scrollIntoView({ block: 'center' }); }
   else if (d.signout !== undefined) { try { await press(b, () => api('coach', { action: 'signout' })); signin(); } catch (x) { fail(b, x); } }
   else if (d.sendlink !== undefined) { try { await press(b, () => api('coach', { action: 'sendlink' })); $('[data-sent]').hidden = false; } catch (x) { fail(b, x); } }
   else if (d.again !== undefined) load();
@@ -191,15 +207,16 @@ main.addEventListener('submit', async (e) => {
     try {
       const r = await press(b, () => api('coach', { action: 'read', text: v.text }));
       if (!r.sessions.length) throw new Error('I couldn’t find any sessions in that. Start with a day, then one time on each line.');
-      draft = r; drawDraft();
+      draft = { ...r, id: newIdem() }; keepDraft(); drawDraft();
     } catch (x) { fail(b, x); }
-  } else if (f.dataset.allplace !== undefined) { readDraft(); draft.sessions.forEach((s) => { if (!s.place) s.place = v.place; }); drawDraft(); }
+  } else if (f.dataset.allplace !== undefined) { readDraft(); draft.sessions.forEach((s) => { if (!s.place) s.place = v.place; }); keepDraft(); drawDraft(); }
   else if (f.dataset.post !== undefined) {
     readDraft();
     try {
-      const r = await press(b, () => api('coach', { action: 'post', sessions: draft.sessions }));
-      week = r.week; draft = null; keepTyped(''); draw(); window.scrollTo(0, 0);
-      toast(`Posted. ${[r.said.added && `${r.said.added} new`, r.said.updated && `${r.said.updated} updated`].filter(Boolean).join(', ')}.`);
+      const r = await press(b, () => api('coach', { action: 'post', id: draft.id, sessions: draft.sessions }));
+      week = r.week; draft = null; keepDraft(); keepTyped(''); draw(); window.scrollTo(0, 0);
+      const news = [r.said.added && `${r.said.added} new`, r.said.updated && `${r.said.updated} updated`].filter(Boolean).join(', ');
+      toast(news ? `Posted. ${news}.` : 'Posted.');
     } catch (x) { fail(b, x); }
   }
 });
@@ -209,7 +226,7 @@ function signin() {
   show('<h1>Sign in</h1><div class="card"><p>Open your private link on this phone once, and it stays signed in.</p><p class="say say-bad" role="alert" data-err hidden></p><p class="say" data-sent hidden>Sent to Laurie’s email. Open it on this phone.</p><button class="btn btn-red" data-sendlink>Email me my link</button></div>');
 }
 async function load() {
-  try { week = await api('coach'); draw(); } catch (e) { if (e.status === 401) signin(); else broken(e, load); }
+  try { week = await api('coach'); if (draft) drawDraft(); else draw(); } catch (e) { if (e.status === 401) signin(); else broken(e, load); }
 }
 const key = window.location.hash.slice(1);
 if (key) {
@@ -217,5 +234,6 @@ if (key) {
   try { await api('coach', { action: 'signin', key }); } catch (e) { if (e.status !== 401) toast(e.message); }
 }
 await load();
+const busyTyping = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
 // Coming back to the page: show what's new, unless Laurie is in the middle of something
-document.addEventListener('visibilitychange', () => { if (!document.hidden && week && !draft && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) api('coach').then((w) => { week = w; draw(); }).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && week && !draft && !busyTyping()) api('coach').then((w) => { if (draft || busyTyping()) return; const keep = halfTyped(); week = w; draw(keep); }).catch(() => {}); });

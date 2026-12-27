@@ -64,6 +64,7 @@ test('a new family texts a time: held at once, asked who, Laurie says yes, they 
   r = await sends(DANA, 'sat 9am');
   assert.match(r[0][1], /Maya has a spot Sat 1\/9 9am/, 'the second time it knows them');
   r = await sends(DANA, 'can Leo do wed 4');
+  assert.match(r[0][1], /What grade is Leo in/, 'a brother is not booked under the first one\u2019s grade');
 });
 test('someone who never gives a name loses the hold and is told', async () => {
   await post(); await sends(DANA, 'tue 4pm');
@@ -80,7 +81,8 @@ test('no place: YES asks where, and the park finishes it', async () => {
   r = await sends(LAURIE, 'troy');
   assert.match(r.find((x) => x[0] === 'dana')[1], /at Troy Park/);
   await sends('+14105550124', 'wed 4 for Leo grade 8');
-  r = await sends(LAURIE, 'YES 11');
+  assert.match((await sends(LAURIE, 'YES 11'))[0][1], /no 11 waiting/, 'a second YES 11 never lands on the next family');
+  r = await sends(LAURIE, 'YES 12');
   assert.match(r.at(-1)[1], /In: Leo/);
 });
 test('NO with a reason', async () => {
@@ -172,4 +174,83 @@ test('Laurie\'s phone stays quiet at night unless it can\'t wait', async () => {
   await post(); at('2027-01-04', '23:30');
   await core.hold(parent({ slot: (await q('select id from slots order by starts_at limit 1'))[0].id }));
   assert.equal((await q("select next_try from outbox where kind='request' and channel='text'"))[0].next_try.toISOString(), '2027-01-05T12:00:00.000Z');
+});
+
+const maya = async () => { await post(); await sends(DANA, 'tue 4pm'); await sends(DANA, 'Maya 9'); };
+const state = async (k = 'Maya') => (await q('select status from bookings where keeper=$1 order by seq', [k])).map((r) => r.status).join();
+test('Laurie chatting never answers a family', async () => {
+  await maya();
+  for (const t of ['No worries, see you all Tuesday', 'No place yet for Saturday, working on it', 'OK thanks', 'Ok here is the plan', 'Yes we are on for camp', 'no school monday', 'Ok 5 more minutes']) {
+    await sends(LAURIE, t);
+    assert.equal(await state(), 'held', t);
+  }
+  const r = await sends(LAURIE, `Ok here's the week\n${WEEK}`);
+  assert.match(r[0][1], /I read 5 times/); assert.equal(await state(), 'held');
+  await sends(LAURIE, 'OFF Sat 9am'); await sends(LAURIE, 'No'); assert.equal(await state(), 'held');
+  await sends(LAURIE, 'Yes post it'); assert.equal(await state(), 'held');
+});
+test('a bare yes to a question about something else repeats the code', async () => {
+  await post();
+  const r = await sends(LAURIE, 'OFF Sat 9am');
+  assert.match((await sends(LAURIE, 'yes'))[0][1], new RegExp(`Text ${codeIn(r)}`));
+  assert.match((await sends(LAURIE, 'no'))[0][1], /left it as it was/);
+  assert.match((await sends(LAURIE, codeIn(r)))[0][1], /old/);
+});
+test('only a real place goes to a family', async () => {
+  await post(); await sends(DANA, 'wed 4pm for Maya 7th grade');
+  for (const t of ['YES 11 hopefully', 'yes 11', 'hang on let me check', 'Ok thanks', 'Is Troy Park open Wednesday?']) await sends(LAURIE, t);
+  assert.equal(await state(), 'held');
+  assert.equal((await q("select place from slots where starts_at='2027-01-06T21:00Z'"))[0].place, null);
+  await sends(LAURIE, 'Wed 4pm Troy Park');
+  assert.equal(await state(), 'confirmed');
+});
+test('YES with a different park asks before anything goes out', async () => {
+  await maya();
+  assert.match((await sends(LAURIE, 'YES 11 Covenant Park'))[0][1], /is set at Troy Park. To change that first/);
+  assert.equal(await state(), 'held');
+});
+test('YES to two numbers', async () => {
+  await maya(); await sends('+14105550124', 'tue 5pm for Leo grade 4');
+  await sends(LAURIE, 'YES 11, 12'); assert.equal(await state(), 'confirmed'); assert.equal(await state('Leo'), 'confirmed');
+});
+test('a parent chatting never books or cancels', async () => {
+  await maya(); await sends(LAURIE, 'yes 11');
+  for (const t of ["We're running 5 min late", 'Thanks! See you at 5', "We can't do Wed 4pm anymore, sorry", 'Maya is sick, no Wednesday 4pm this week', 'Drop off at the field or the lot?', 'DROP Saturday', 'was that 4 or 5', 'ok', 'we had fun wed at 4']) {
+    await sends(DANA, t);
+    assert.equal(await state(), 'confirmed', t);
+  }
+  await sends(DANA, 'drop maya tuesday'); assert.equal(await state(), 'cancelled');
+});
+test('when a text could be an ask, it asks', async () => {
+  await maya();
+  let r = await sends(DANA, 'sat 9 works great for us');
+  assert.match(r[0][1], /Hold Sat 1\/9 9am, gr 6-8, for Maya\? Text YES/); assert.equal(await state(), 'held');
+  await sends(DANA, 'yes'); assert.equal(await state(), 'held,held');
+});
+test('names and grades people really send', async () => {
+  for (const [t, k, g] of [['7th, thanks!', null, '7'], ['How much is it', null, null], ['Freshman', null, '9'], ['Zoe, kindergarten', 'Zoe', 'K'], ['K', null, 'K'], ['Hi its Maya 7', 'Maya', '7'], ['junior', null, '11']]) assert.deepEqual(readWho(t), { keeper: k, grade: g }, t);
+  await post(); await sends(DANA, 'tue 4pm'); await sends(DANA, 'Maya'); await sends(DANA, '7th, thanks!');
+  assert.deepEqual((await q('select keeper, grade from bookings')).map((r) => [r.keeper, r.grade]), [['Maya', '7']]);
+  await sends('+14105550124', 'tue 5pm');
+  assert.match((await sends('+14105550124', 'How much is it'))[0][1], /First, your keeper/);
+  await sends('+14105550124', 'Actually wednesday at 4'); await sends('+14105550124', 'Leo 4');
+  assert.deepEqual((await q("select s.starts_at from bookings b join slots s on s.id=b.slot_id where keeper='Leo'")).map((r) => r.starts_at.toISOString()), ['2027-01-06T21:00:00.000Z']);
+});
+test('if Laurie stops her own texts, she hears about it by email', async () => {
+  await maya(); await sends(LAURIE, 'Cancel');
+  assert.equal((await mails('stopped')).length, 1);
+  assert.equal((await core.coachWeek()).textsStopped, true);
+  await sends(LAURIE, 'START'); assert.equal((await core.coachWeek()).textsStopped, false);
+});
+test('a change to two sessions goes through together or not at all', async () => {
+  await post();
+  const ids = (await q('select id from slots order by starts_at limit 1')).map((r) => r.id);
+  await assert.rejects(core.changeSlots([{ slot: ids[0], place: 'Covenant Park' }, { slot: 'zzz-missing', place: 'Covenant Park' }]));
+  assert.equal((await q('select place from slots where id=$1', [ids[0]]))[0].place, 'Troy Park');
+});
+
+test('YES by name, and the number first', async () => {
+  await maya(); await sends('+14105550124', 'tue 5pm for Leo grade 4');
+  await sends(LAURIE, 'yes to Leo'); assert.equal(await state('Leo'), 'confirmed'); assert.equal(await state(), 'held');
+  await sends(LAURIE, '11 yes'); assert.equal(await state(), 'confirmed');
 });

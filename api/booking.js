@@ -1,5 +1,5 @@
-import { handle, json, body, readToken, token, Say } from './_lib/http.js';
-import { lookUp, parentAct, answer } from './_lib/core.js';
+import { handle, json, body, readToken, token, Say, ipKey } from './_lib/http.js';
+import { lookUp, parentAct, answer, limit } from './_lib/core.js';
 import { flush, when, what, pretty } from './_lib/mail.js';
 import { googleLink } from './_lib/calendar.js';
 import { clock, byWhen, clockTime, dayAndDate } from './_lib/time.js';
@@ -18,6 +18,7 @@ export const POST = handle(async (request) => {
   const coach = d.as === 'coach';
   const id = readToken(coach ? 'coach' : 'parent', d.t);
   if (!d.action) return json(see(await lookUp(id), coach));
+  await limit(`act:${ipKey(request)}`, 60, 1);
   let out;
   if (coach) {
     if (!['accept', 'decline'].includes(d.action)) throw new Say(400, 'shape', 'Try that again.');

@@ -5,8 +5,10 @@ create table if not exists settings (
   no_answer text not null default 'keep' check (no_answer in ('keep', 'release')), -- what happens to a hold Laurie never answers
   open_spots int not null default 5 check (open_spots between 1 and 20),           -- keepers in an hour she just calls "open"
   skip_sunday date,       -- the Sunday email Laurie chose to skip
-  sunday_done date        -- the last Sunday the email was handled
+  sunday_done date,       -- the last Sunday the email was handled
+  last_n int not null default 10 -- the last short number given to a request
 );
+alter table settings add column if not exists last_n int not null default 10;
 insert into settings (id) values (1) on conflict do nothing;
 
 create table if not exists slots (
@@ -56,7 +58,7 @@ create table if not exists outbox (
   to_addr text not null, subject text, body_text text not null, body_html text,
   calendar text, calendar_method text,
   unsub text,
-  status text not null default 'queued' check (status in ('queued','sending','sent','standin','failed')),
+  status text not null default 'queued' check (status in ('queued','sending','sent','standin','failed','skipped')),
   tries int not null default 0,
   next_try timestamptz not null,
   error text,
@@ -79,6 +81,7 @@ create table if not exists inbound (
 
 create table if not exists families (
   email text primary key,
+  id text unique not null default replace(gen_random_uuid()::text, '-', ''), -- what the stop link carries, so an address never sits in a web address
   added_by text not null,
   added_at timestamptz not null,
   unsub_at timestamptz    -- kept, so pasting the list again never brings someone back

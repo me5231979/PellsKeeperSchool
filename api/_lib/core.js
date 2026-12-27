@@ -1,7 +1,7 @@
 // The rules of booking. Every change to a session's spots happens while that session's row is locked,
 // so two people tapping at the same moment are answered one after the other.
 import { tx, q } from './db.js';
-import { Say, newId } from './http.js';
+import { Say, newId, mac } from './http.js';
 import { clock, HOUR, addDays, eastern, isoDay, hourOf, weekday, clockTime, dayAndDate } from './time.js';
 import { write, writeSunday, textLine } from './mail.js';
 
@@ -18,9 +18,9 @@ const earlier = (a, b) => (+a < +b ? a : b);
 // ---------- Checking what people type ----------
 const line = (v, max) => String(v ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, max + 1);
 export const checkName = (v, field, message) => {
-  const s = line(v, 60);
+  const s = line(v, 40);
   // Names go into emails, so nothing that could be a link gets through
-  if (!s || s.length > 60 || !/^[\p{L}\p{M}][\p{L}\p{M} .,'’&()-]*$/u.test(s) || /\.\p{L}{2,}/u.test(s)) throw new Say(400, 'field', message, { field });
+  if (!s || s.length > 40 || s.split(' ').length > (field === 'keeper' ? 3 : 4) || !/^[\p{L}\p{M}][\p{L}\p{M} .,'’&()-]*$/u.test(s) || /\.\p{L}{2,}/u.test(s)) throw new Say(400, 'field', message, { field });
   return s;
 };
 export const checkEmail = (v) => {
@@ -80,7 +80,7 @@ async function refill(sql, s) {
     const h = hourOf(now);
     if (h >= 21 || h < 7) until = eastern(h >= 21 ? addDays(isoDay(now), 1) : isoDay(now), '10:00'); // nobody loses a spot in their sleep
     const b = await set(sql, next, { status: 'offered', offer_until: earlier(until, new Date(+s.starts_at - LAST_CALL)) });
-    await write(sql, 'offered', s, b);
+    await write(sql, 'offered', s, b, { quiet: true });
   }
 }
 const confirm = async (sql, s, b, quiet) => {
@@ -108,17 +108,20 @@ export async function hold(d) {
   const idem = /^[\w-]{16,64}$/.test(d.idem || '') ? d.idem : null;
   if (!idem) throw new Say(400, 'shape', 'Something in that didn’t come through. Reload the page and try again.');
   who.texts = d.texts === true;
+  // Nobody can point the form at someone else and keep pressing. Counts bookings that were canceled too
+  await limit(`to:${mac(who.email)}`, 12, 24);
+  await limit(`to:${mac(who.phone)}`, 12, 24);
   return tx(async (sql) => {
     const s = await lockSlot(sql, d.slot);
     const b = await place(sql, s, who, { idem, waitlist: d.waitlist === true });
-    if (d.weekly === true) await sql("insert into families (email, added_by, added_at) values ($1,'parent',$2) on conflict (email) do update set unsub_at=null", [who.email, clock.now()]); // they ticked the box themselves
+    if (d.weekly === true) await sql("insert into families (email, added_by, added_at) values ($1,'parent',$2) on conflict (email) do nothing", [who.email, clock.now()]); // someone who stopped these can only start them again from their own link
     return { s, b };
   });
 }
 
 // So a family that texts next week isn't asked for the same details again. Only filled from texts, because only a text proves whose phone it is
 export const remember = (sql, who) => sql(`insert into phones (phone, keeper, grade, parent, email, used_at) values ($1,$2,$3,$4,$5,$6)
-  on conflict (phone) do update set keeper=$2, grade=$3, parent=coalesce($4, phones.parent), email=coalesce($5, phones.email), used_at=$6`,
+  on conflict (phone) do update set keeper=coalesce(phones.keeper, $2), grade=case when lower(coalesce(phones.keeper, $2))=lower($2) then $3 else phones.grade end, parent=coalesce($4, phones.parent), email=coalesce($5, phones.email), used_at=$6`,
 [who.phone, who.keeper, who.grade, who.parent ?? null, who.email ?? null, clock.now()]);
 
 // Takes a spot, or a place in line. The session is already locked. The site and texts both come through here
@@ -143,10 +146,13 @@ export async function place(sql, s, who, { idem, waitlist, halfway }) {
   if (status === 'held') await write(sql, 'request', s, b);
   return b;
 }
-// Laurie answers "YES 12". The number is free again once she has
+// Laurie answers "YES 12". Numbers run 11 to 99 and round again, so a late or repeated YES never lands on a newer family
 const shortNumber = async (sql) => {
-  await sql('select pg_advisory_xact_lock(7312)');
-  const [{ n }] = await sql("select min(g)::int n from generate_series(11, 999) g where g not in (select n from bookings where status='held' and n is not null)");
+  const [{ last_n }] = await sql('select last_n from settings for update');
+  const taken = new Set((await sql("select n from bookings where status='held' and n is not null")).map((r) => r.n));
+  let n = last_n;
+  do n = n >= 99 && taken.size < 80 ? 11 : n >= 999 ? 11 : n + 1; while (taken.has(n));
+  await sql('update settings set last_n=$1', [n]);
   return n;
 };
 // The keeper's name and grade arrived for a spot that was held mid-conversation
@@ -237,7 +243,10 @@ export const addTexted = (d) => tx(async (sql) => {
   return { s, b };
 });
 
-export const changeSlot = (d) => tx(async (sql) => {
+// Several changes go through together or not at all
+export const changeSlots = (list) => tx(async (sql) => { if (list.length > 1) await sql('select pg_advisory_xact_lock(7311)'); for (const d of [...list].sort((a, b) => (a.slot < b.slot ? -1 : 1))) await change(sql, d); });
+export const changeSlot = (d) => changeSlots([d]);
+const change = async (sql, d) => {
   let s = await lockSlot(sql, d.slot);
   const old = s;
   if (d.spots !== undefined) {
@@ -255,7 +264,7 @@ export const changeSlot = (d) => tx(async (sql) => {
       const timeMoved = +at !== +old.starts_at;
       for (const b of await sql("select * from bookings where slot_id=$1 and status in ('held','confirmed')", [s.id])) {
         if (b.status === 'confirmed' && (old.place || timeMoved)) await write(sql, 'moved', s, b);
-        else if (b.status === 'held' && timeMoved) await write(sql, 'held', s, b);
+        else if (b.status === 'held' && timeMoved) await write(sql, 'held', s, b, { moved: true });
       }
       if (timeMoved) await sql(`update bookings set answer_by = least(answer_by, $2::timestamptz) where slot_id=$1 and status='held'`, [s.id, new Date(+s.starts_at - LAST_CALL)]);
       if (place) await confirmStuck(sql, s, '');
@@ -271,7 +280,7 @@ export const changeSlot = (d) => tx(async (sql) => {
   }
   if (d.off === false) [s] = await sql('update slots set closed=false where id=$1 returning *', [s.id]);
   await refill(sql, s);
-});
+};
 
 const moment = (date, time) => {
   if (!/^20\d\d-\d\d-\d\d$/.test(date || '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time || '') || isoDay(eastern(date, '12:00')) !== date) throw new Say(400, 'field', 'One of the sessions has a date or time I can’t read.');
@@ -279,10 +288,12 @@ const moment = (date, time) => {
 };
 
 // Posting again only adds and updates. A session left out of the new list stays as it is.
-export const postWeek = (list) => tx(async (sql) => {
+export const postWeek = (list, id) => tx(async (sql) => {
   if (!Array.isArray(list) || !list.length || list.length > 80) throw new Say(400, 'shape', 'There are no sessions to post.');
   const now = clock.now();
   await sql('select pg_advisory_xact_lock(7311)');
+  // The same list pressed twice, or sent again after a dropped connection, counts once
+  if (/^[\w-]{8,64}$/.test(id || '') && !(await sql('insert into limits (k, slice, n) values ($1, $2, 1) on conflict do nothing returning n', [`post:${id}:24`, Math.floor(+now / (24 * HOUR))])).length) return { added: 0, updated: 0, again: true };
   let added = 0, updated = 0;
   const used = new Set();
   for (const x of list) {
@@ -298,12 +309,13 @@ export const postWeek = (list) => tx(async (sql) => {
     if (s) {
       // "Room for 2" means two more, on top of the families already in from the site
       const booked = await activeIn(sql, s.id);
-      const [n] = await sql('update slots set level=$2, label=$3, note=$4, price=$5, spots=$6 where id=$1 returning *', [s.id, ...row, booked + spots]);
+      let [n] = await sql('update slots set level=$2, label=$3, note=$4, price=$5, spots=$6 where id=$1 returning *', [s.id, ...row, booked + spots]);
       used.add(s.id);
       if (place && place !== s.place) {
         const [m] = await sql('update slots set place=$2, version=version+1 where id=$1 returning *', [s.id, place]);
         if (s.place) for (const b of await sql("select * from bookings where slot_id=$1 and status='confirmed'", [s.id])) await write(sql, 'moved', m, b);
         await confirmStuck(sql, m, '');
+        n = m;
       }
       await refill(sql, n);
       updated++;
@@ -362,6 +374,8 @@ export async function coachWeek() {
   const [fam] = await q('select count(*) filter (where unsub_at is null)::int n from families');
   const failed = await q(`select o.id, o.kind, o.to_addr, b.parent, b.phone, b.keeper from outbox o left join bookings b on b.id=o.booking_id where o.status='failed' order by o.id desc limit 20`);
   const [hb] = await q('select at from heartbeat');
+  const [late] = await q("select count(*)::int n from outbox where status in ('queued','sending') and tries > 0 and created_at < $1", [new Date(+now - HOUR)]);
+  const [quiet] = await q('select stopped_at from phones where phone=$1', [process.env.COACH_PHONE || '']);
   const [open] = await openNow();
   const sunday = nextSunday(now);
   return {
@@ -372,7 +386,7 @@ export async function coachWeek() {
     settings: { hold_hours: st.hold_hours, no_answer: st.no_answer, open_spots: st.open_spots },
     places: (await q('select place, count(*) n from slots where place is not null group by place order by n desc limit 5')).map((r) => r.place),
     email: { families: fam.n, open: open.length, date: sunday, done: st.sunday_done && st.sunday_done >= sunday, skip: !!st.skip_sunday && st.skip_sunday === sunday, isToday: sunday === isoDay(now) },
-    failed, stuck: process.env.VERCEL_ENV === 'production' && (!hb.at || +now - +hb.at > 3 * HOUR),
+    failed, late: late.n, textsStopped: !!quiet?.stopped_at, stuck: process.env.VERCEL_ENV === 'production' && (!hb.at || +now - +hb.at > 3 * HOUR),
     standin: process.env.MAIL_MODE !== 'live',
   };
 }
@@ -383,7 +397,8 @@ export async function sendWeek() {
   if (!open.length) throw new Say(409, 'none', 'Nothing is open right now, so there’s nothing to send.');
   return tx(async (sql) => {
     const n = await writeSunday(sql, open, full, isoDay(now));
-    if (weekday(now) === 'Sunday') await sql('update settings set sunday_done=$1', [isoDay(now)]);
+    // Sent on Friday, Saturday or Sunday, this is the week's email, so Sunday's doesn't go out on top of it
+    if (['Friday', 'Saturday', 'Sunday'].includes(weekday(now))) await sql('update settings set sunday_done=$1', [nextSunday(now)]);
     return n;
   });
 }
@@ -399,7 +414,6 @@ export async function addFamilies(text) {
 // ---------- The clock's work: runs every half hour ----------
 export async function tick() {
   const now = clock.now();
-  await q('update heartbeat set at=$1', [now]);
   const each = async (rows, work) => { // one bad row never stops the rest
     for (const r of rows) await tx((sql) => work(sql, r.id)).catch((e) => console.error(JSON.stringify({ tick: r.id, kind: e.code || e.name })));
   };
@@ -441,4 +455,5 @@ export async function tick() {
   await q('update inbound set body=null where at < $1 and body is not null', [new Date(+now - 24 * HOUR)]);
   await q('delete from inbound where at < $1', [new Date(+now - 7 * 24 * HOUR)]);
   await q('delete from limits where slice < 0 or ctid in (select ctid from limits where split_part(k, \':\', array_length(string_to_array(k, \':\'), 1))::int * slice * 3600000 < $1)', [+now - 48 * HOUR]);
+  await q('update heartbeat set at=$1', [now]); // last, so it only says all is well when it is
 }

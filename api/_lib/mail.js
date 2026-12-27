@@ -30,7 +30,7 @@ const FOOT = `Pells Keeper School, Howard County, Maryland. Questions? Text Laur
 const facts = (s, b) => ({ facts: [['Keeper', b.keeper], ['When', when(s)], ['Where', s.place], ['Session', what(s)], ['Price', s.price]] });
 
 const PARENT = {
-  held: (s, b) => [`Held: ${when(s)}`, [`${b.keeper} has a spot, and it’s off the site for everyone else.`, facts(s, b), `Laurie looks at every booking. You’ll get an email with the ${s.place ? 'details' : 'location'} and a calendar hold once Laurie says yes.`, { buttons: [['See or cancel this booking', links(b).mine, true]] }]],
+  held: (s, b, x) => [x.moved ? `Moved, still held: ${when(s)}` : `Held: ${when(s)}`, [x.moved ? `Laurie moved this session. ${b.keeper} still has a spot at the new time.` : `${b.keeper} has a spot, and it’s off the site for everyone else.`, facts(s, b), `Laurie looks at every booking. You’ll get an email with the ${s.place ? 'details' : 'location'} and a calendar hold once Laurie says yes.`, { buttons: [['See or cancel this booking', links(b).mine, true]] }]],
   confirmed: (s, b) => [`Confirmed: ${when(s)}, ${s.place}`, [`${b.keeper} is in. See you there!`, facts(s, b), { buttons: [['Add to Google Calendar', googleLink(s, b)], ['iPhone or other calendar', `${siteUrl()}/api/calendar?t=${token('calendar', b.id)}`, true]] }, 'Something came up? Give the spot back so another keeper can have it.', { buttons: [['See or cancel this booking', links(b).mine, true]] }]],
   moved: (s, b, x) => [`Changed: ${b.keeper}’s session is now ${when(s)}, ${s.place}`, [x.said || 'Laurie changed this session. Here’s where it stands now.', facts(s, b), 'If you added it to your calendar from our email, the hold should move by itself. If you added it with a button, delete the old one and add this.', { buttons: [['Add to Google Calendar', googleLink(s, b)], ['iPhone or other calendar', `${siteUrl()}/api/calendar?t=${token('calendar', b.id)}`, true], ['This doesn’t work for us', links(b).mine, true]] }]],
   declined: (s, b) => [`Not this one: ${when(s)}`, [`Laurie can’t take ${b.keeper} at that time.`, ...(b.reason ? [`Laurie says: ${b.reason}`] : []), 'The spot is released and nothing is owed. Other times are on the site, or text Laurie and work one out.', { buttons: [['See open times', `${siteUrl()}/#private`], ['Text Laurie', SMS, true]] }]],
@@ -45,6 +45,7 @@ const COACH = {
   nudge: (s, b) => [`Still waiting: ${b.keeper}, ${when(s)}`, [s.place ? `${b.parent || 'The family'} is waiting to hear about ${b.keeper}.` : `${b.keeper} is booked, but that session has no location, so the family can’t be confirmed yet.`, { buttons: [['Accept', `${links(b).answer}.yes`], ['Decline', `${links(b).answer}.no`, true]] }]],
   dropped: (s, b) => [`${b.keeper} canceled: ${when(s)}`, [`${b.parent || 'The family'} gave the spot back. It’s open on the site again, or offered to the waitlist first.`, { buttons: [['See your week', `${siteUrl()}/coach`, true]] }]],
   noweek: () => ['Your week isn’t posted yet', ['Families get the open times at 6 tonight. Paste your week and it goes out by itself.', { buttons: [['Post the week', `${siteUrl()}/coach`]] }, 'If nothing is posted by 6, no email goes out.']],
+  stopped: () => ['Booking texts to your phone are off', ['Your phone sent STOP, CANCEL, END or QUIT to the booking number, and phone companies treat those as “never text me again”. New requests come by email until you turn texts back on.', 'To turn them on, text START to the booking number.', { buttons: [['See your week', `${siteUrl()}/coach`, true]] }]],
   link: (_s, _b, x) => ['Your link to the booking page', ['Open this on the phone you use for Pells. That phone stays signed in.', { buttons: [['Open my week', x.url]] }, 'Didn’t ask for this? You can ignore it.']],
 };
 
@@ -54,7 +55,7 @@ export const plain = (t) => String(t).replace(/[’‘]/g, "'").replace(/[“”
 export const pretty = (p) => String(p || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
 export const tiny = (s) => `${weekday(new Date(s.starts_at)).slice(0, 3)} ${shortDate(new Date(s.starts_at))} ${clockTime(new Date(s.starts_at))}`;
 const PARENT_TEXT = {
-  held: (s, b) => `Pells: ${b.keeper} has a spot ${tiny(s)}. Laurie will confirm with the ${s.place ? 'details' : 'location'}. Can't make it? Text DROP.`,
+  held: (s, b, x) => `Pells: ${x.moved ? `Laurie moved this one. ${b.keeper} now has a spot` : `${b.keeper} has a spot`} ${tiny(s)}. Laurie will confirm with the ${s.place ? 'details' : 'location'}. Can't make it? Text DROP.`,
   confirmed: (s, b) => `Pells: ${b.keeper} is in! ${tiny(s)} at ${s.place}. Calendar and changes: ${links(b).mine}`,
   moved: (s, b) => `Pells: change for ${b.keeper}. Now ${tiny(s)} at ${s.place}. Update your calendar: ${links(b).mine}`,
   declined: (s, b) => `Pells: Laurie can't take ${b.keeper} ${tiny(s)}.${b.reason ? ` "${b.reason}"` : ''} The spot is released. Text OPEN for other times.`,
@@ -110,13 +111,13 @@ export async function write(sql, kind, s, b, extra = {}) {
   if (coach && COACH_TEXT[kind]) await say(sql, process.env.COACH_PHONE, kind, COACH_TEXT[kind](s, b), { once: textOnce, booking: b?.id, at: daytime(now, 7, 22, s) });
   if (!coach && b.texts && PARENT_TEXT[kind]) {
     const first = !(await sql("select 1 from outbox where channel='text' and to_addr=$1 limit 1", [b.phone])).length;
-    await say(sql, b.phone, kind, PARENT_TEXT[kind](s, b) + (first ? ' Msg rates may apply. STOP ends texts.' : ''), { once: textOnce, booking: b.id, at: extra.quiet ? daytime(now, 8, 21, s) : now });
+    await say(sql, b.phone, kind, PARENT_TEXT[kind](s, b, extra) + (first ? ' Msg rates may apply. STOP ends texts.' : ''), { once: textOnce, booking: b.id, at: extra.quiet ? daytime(now, 8, 21, s) : now });
   }
 }
 
 export async function writeSunday(sql, open, full, date) {
   const now = clock.now();
-  const families = await sql('select email from families where unsub_at is null order by added_at');
+  const families = await sql('select id, email from families where unsub_at is null order by added_at');
   const days = Map.groupBy([...open, ...full].sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at)), (s) => dayAndDate(new Date(s.starts_at)));
   const blocks = ['Here’s what’s open this week. Tap a time and it’s held for your keeper right away. Laurie confirms with the location and a calendar hold.'];
   for (const [day, list] of days) {
@@ -129,7 +130,7 @@ export async function writeSunday(sql, open, full, date) {
   blocks.push(textLine() ? `Would you rather text? Send the day and time, like “Tuesday 5pm”, to ${textLine()}. You’ll get texts back about your booking. Message and data rates may apply. Reply STOP to end them.` : `Would you rather text? Laurie’s at ${PHONE}, same as always.`);
   let n = 0;
   for (const f of families) {
-    const t = token('unsub', Buffer.from(f.email).toString('base64url'));
+    const t = token('unsub', f.id);
     const p = page(blocks, `${FOOT} ${e(process.env.MAIL_ADDRESS || '[Mailing address goes here]')}. <a href="${siteUrl()}/unsubscribe#${t}">Stop these weekly emails</a>`);
     const row = await sql(`insert into outbox (kind, once, to_addr, subject, body_text, body_html, unsub, next_try, created_at)
       values ('week',$1,$2,$3,$4,$5,$6,$7,$7) on conflict (once) do nothing returning id`,
@@ -172,14 +173,20 @@ const WAITS = [1, 10, 60, 240, 720]; // minutes before each new try: about 17 ho
 
 export async function flush(limit = 12, budget = 6_000) {
   const t0 = Date.now();
-  let sent = 0;
+  let sent = 0, last = 0;
   while (sent < limit && Date.now() - t0 < budget) {
     // Taking a row and marking it is one step, so two servers never send the same message
     const [m] = await q(`update outbox set status='sending', tries=tries+1, next_try=$1::timestamptz + interval '10 minutes'
       where id = (select id from outbox where status in ('queued','sending') and next_try <= $1 order by (kind = 'week'), id for update skip locked limit 1) returning *`, [clock.now()]);
     if (!m) break;
+    // A newer message about the same booking has overtaken this one, so sending it now would only confuse
+    if (m.booking_id && (await q("select 1 from outbox where booking_id=$1 and channel=$2 and to_addr=$3 and id > $4 and kind <> 'reply' limit 1", [m.booking_id, m.channel, m.to_addr, m.id])).length) {
+      await q("update outbox set status='skipped' where id=$1", [m.id]);
+      continue;
+    }
     try {
       if (m.channel === 'text') await underCap(m);
+      if (m.channel === 'email' && live('email')) { await new Promise((r) => setTimeout(r, Math.max(0, last + 500 - Date.now()))); last = Date.now(); } // the email service takes a few a second
       if (live(m.channel)) await senders[m.channel](m);
       await q('update outbox set status=$2, sent_at=$3, error=null where id=$1', [m.id, live(m.channel) ? 'sent' : 'standin', clock.now()]);
     } catch (err) {

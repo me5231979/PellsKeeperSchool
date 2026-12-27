@@ -3,7 +3,7 @@
 import { q, tx } from './db.js';
 import { Say } from './http.js';
 import { clock, HOUR, isoDay, addDays, hourOf, weekday, clockTime, weekdayOfIso, shortDate } from './time.js';
-import { say, tiny, pretty, canText, plain } from './mail.js';
+import { say, write, tiny, pretty, canText, plain } from './mail.js';
 import { readWeek, placeFrom } from './read-week.js';
 import * as core from './core.js';
 
@@ -39,14 +39,32 @@ const fits = (s, ask) => {
   const h = hourOf(s.starts_at);
   return h % 12 === ask.time.h && (clockTime(s.starts_at).match(/:(\d\d)/)?.[1] || '00') === ask.time.m && (!ask.time.half || (ask.time.half === 'a') === (h < 12));
 };
-// "Maya 7", "It's Maya, 7th grade", "Maya Lee grade 10"
+const YEARS = { kindergarten: 'K', freshman: '9', sophomore: '10', junior: '11', senior: '12', college: 'College' };
+const POLITE = /\b(thanks?|thank you|thx|ty|please|pls|hi|hey|hello|ok|okay|yes|yep|sure|sorry)\b/gi;
+const NOT_A_NAME = /\b(how|much|many|what|when|where|which|why|who|cost|price|pay|no|not|actually|wait|can|could|do|does|you|we|i|at|on|to|open|spots?|times?|book|today|tomorrow|tonight|(sun|mon|tue|wed|thu|fri|sat)(day|s|r|rs|nes|ur|sday|nesday|rsday|urday)?)\b/i;
+// "Maya 7", "It's Maya, 7th grade", "Maya Lee grade 10", "Zoe, freshman"
 export function readWho(text) {
-  const t = plain(text).replace(/\s+/g, ' ').trim();
-  const { grade } = readAsk(t.replace(/\b(\d{1,2})\b(?!\s*(?:st|nd|rd|th|:|am|pm))/i, 'grade $1'), '2000-01-01');
-  const name = t.replace(GRADE, ' ').replace(/\b(?:it'?s|this is|her name is|his name is|for|my (?:son|daughter|keeper)|name|is|grader?|in|she'?s|he'?s|they'?re|she|he|they|the|goes to|a|and|college|k)\b/gi, ' ').replace(/[\d,.!?:;"()/-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let t = plain(text).replace(/\s+/g, ' ').trim();
+  const year = t.match(/\b(kindergarten|freshman|sophomore|junior|senior|college)\b/i) || t.match(/(?:^|[\s,])(k)[\s.!]*$/i);
+  if (year) t = t.replace(year[0], ' ');
+  const grade = year ? YEARS[year[1].toLowerCase()] || 'K' : readAsk(t.replace(/\b(\d{1,2})\b(?!\s*(?:st|nd|rd|th|:|am|pm))/i, 'grade $1'), '2000-01-01').grade;
+  const name = t.replace(GRADE, ' ').replace(POLITE, ' ').replace(/\b(?:it'?s|this is|her name is|his name is|for|my (?:son|daughter|keeper)|name|is|grader?|in|she'?s|he'?s|they'?re|she|he|they|the|goes to|a|and)\b/gi, ' ').replace(/[\d,.!?:;"()/-]+/g, ' ').replace(/\s+/g, ' ').trim();
   let keeper = null;
-  try { if (name && name.split(' ').length <= 3) keeper = core.checkName(name, 'keeper', ''); } catch { /* not a name */ }
+  try { if (name && !NOT_A_NAME.test(name)) keeper = core.checkName(name, 'keeper', ''); } catch { /* not a name */ }
   return { keeper: keeper && keeper[0].toUpperCase() + keeper.slice(1), grade };
+}
+// Everything in a text that isn't the day, the time or a word people wrap around them. Nothing left means it's a plain ask
+const leftover = (rest) => plain(rest).toLowerCase().replace(/\b(is|are|the|a|an|at|on|for|any|room|spots?|still|open|available|free|can|could|may|we|i|i'?d|i'?ll|us|get|have|do|take|grab|book|hold|reserve|want|like|love|to|in|please|pls|hi|hey|hello|laurie|coach|there|session|slot|this|week|my|our|keeper|son|daughter|kid|your|her|him|be|put|sign|up|down|with|if|possible|hs|high|middle|elementary|school|group|today|tonight|tomorrow|am|pm|grade|yes|actually|instead|how|what|about|let'?s)\b/g, ' ').replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+// Only a real place goes to families: one we know, one she's used before, or one that is nothing but a park or school's name
+async function placeOnly(text) {
+  const t = plain(text).replace(/\b(at|it'?s|we'?re|will be|the|place)\b/gi, ' ').replace(/[.,!;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 80 || /\?/.test(text)) return null;
+  const used = (await q('select distinct place from slots where place is not null')).map((x) => x.place).find((x) => x.toLowerCase() === t.toLowerCase());
+  if (used) return used;
+  const found = placeFrom(t);
+  if (!found || NOT_A_NAME.test(t) || /\b(let|me|check|is|are|still|maybe|need|find|yet|or not|hang|on)\b/i.test(t)) return null;
+  const extra = t.toLowerCase().split(' ').filter((w) => !found.toLowerCase().split(' ').includes(w) && w !== 'or');
+  return extra.length ? null : found;
 }
 
 // ---------- Talking ----------
@@ -83,35 +101,54 @@ async function family(phone, body, sid, me) {
     await core.parentAct(b.id, low.startsWith('take') ? 'take' : 'cancel');
     return low.startsWith('take') ? null : `OK, ${tiny(b)} goes to the next family.`; // taking it writes its own text
   }
-  // Giving a spot back
-  const drop = /^drop\b/.test(low);
-  if (drop || /\b(can'?t|cannot|won'?t|not going to)\s+(make|come|be)\b|\bcancel\b/.test(plain(low))) {
+  // Giving a spot back. Only a plain DROP does it at once; anything longer is asked about first
+  const said = plain(low);
+  const drop = /^drop\b(?![\s-]*off)/.test(said);
+  const cant = /\b(can'?t|cannot|won'?t|unable to|not going to|not able to)\s+(make|come|be|do|attend|get)\b|\b(no longer|not coming|is sick|are sick|sick today|have to (miss|skip)|need to (miss|skip|cancel)|cancel)\b/.test(said);
+  if (drop || cant) {
     if (!real.length) return 'I don\'t see a booking from this phone.';
+    const menu = (lead, list) => talkTo(phone, 'drop', { ids: list.map((b) => b.id) }, 12).then(() => (list.length === 1
+      ? `${lead}Give back ${list[0].keeper}'s spot ${tiny(list[0])}? Text DROP 1. To keep it, do nothing.`
+      : `${lead}Which one? ${list.map((b, i) => `DROP ${i + 1}: ${b.keeper} ${tiny(b)}`).join('. ')}`));
     const nums = data?.ids && talk === 'drop' ? data.ids : real.map((b) => b.id);
-    const pick = low.match(/^drop\s+(\d)$/);
+    const pick = said.match(/^drop\s+(\d)[\s.!]*$/);
+    if (pick) {
+      const b = real.find((x) => x.id === nums[+pick[1] - 1]);
+      return b ? giveBack(b) : menu('There\'s no number like that. ', real);
+    }
     const ask = readAsk(body.replace(/^drop/i, ''), isoDay(clock.now()));
-    let hit = pick ? real.filter((b) => b.id === nums[+pick[1] - 1]) : ask.day || ask.time ? real.filter((b) => fits(b, ask)) : real;
-    if (!pick && !hit.length) hit = real;
-    if (hit.length === 1 && drop) { await core.parentAct(hit[0].id, 'cancel'); return hit[0].status === 'waiting' ? `OK, you're off the waitlist for ${tiny(hit[0])}.` : hit[0].texts ? null : `Done. ${hit[0].keeper}'s ${tiny(hit[0])} spot is given back.`; }
-    await talkTo(phone, 'drop', { ids: hit.map((b) => b.id) }, 12);
-    return hit.length === 1 ? `Give back ${hit[0].keeper}'s spot ${tiny(hit[0])}? Text DROP 1. To keep it, do nothing.` : `Which one? ${hit.map((b, i) => `DROP ${i + 1}: ${b.keeper} ${tiny(b)}`).join('. ')}`;
+    const hit = ask.day || ask.time ? real.filter((b) => fits(b, ask)) : real;
+    if (!hit.length) return menu('You don\'t have one then. ', real);
+    const names = real.map((b) => b.keeper.toLowerCase());
+    const plainDrop = drop && !leftover(ask.rest).split(' ').filter((w) => w && !names.some((k) => k.split(' ').includes(w.replace(/'s$/, '')))).length;
+    return plainDrop && hit.length === 1 ? giveBack(hit[0]) : menu('', hit);
   }
   // The answer to "What's your keeper's name and grade?"
+  const fresh = readAsk(body, isoDay(clock.now()));
   if (talk === 'who') {
-    const got = readWho(body);
-    const who = { keeper: got.keeper || data.keeper, grade: got.grade || data.grade };
-    if (who.keeper && who.grade) {
-      await talkTo(phone, null, null);
-      await core.finishHold(data.booking, who);
-      return null; // the "held" text says it
+    if (fresh.day) await core.parentAct(data.booking, 'cancel').catch(() => {}); // they've moved on to another time, so the first one goes back
+    else {
+      const got = readWho(body);
+      const who = { keeper: (got.grade && got.keeper) || data.keeper || got.keeper, grade: got.grade || data.grade };
+      if (!got.keeper && !got.grade) return `First, your keeper's first name and grade, like: Maya 7. For questions, text Laurie at ${LAURIE}.`;
+      if (who.keeper && who.grade) {
+        await core.finishHold(data.booking, who);
+        await talkTo(phone, null, null);
+        return null; // the "held" text says it
+      }
+      await talkTo(phone, 'who', { ...data, ...who });
+      return who.keeper ? `Thanks. What grade is ${who.keeper} in?` : 'And your keeper\'s first name?';
     }
-    if (got.keeper || got.grade) { await talkTo(phone, 'who', { ...data, ...who }); return who.keeper ? `Thanks. What grade is ${who.keeper} in?` : 'And your keeper\'s first name?'; }
   }
   const byId = (id) => bookable.find((s) => s.id === id);
   const wait = talk === 'wait' && /^(wait ?list|wait)\b/.test(low) && byId(data.slot);
-  if (wait) return grab(phone, wait, readWho(''), me, sid, true);
+  if (wait) return grab(phone, wait, {}, me, sid, true);
+  if (talk === 'hold' && /^(yes|y|yep|yeah|ok|okay|sure)\b/.test(low) && byId(data.slot)) return grab(phone, byId(data.slot), data.who || {}, me, sid);
+  // Chat, not an ask: "running 5 min late", "see you at 5", "thanks!"
+  if (/\b(late|mins?|minutes|running|parking|traffic|lost)\b/.test(said)) return `This number only does bookings. Text Laurie at ${LAURIE}.`;
+  if (/^(thanks|thank you|thx|ty|great|perfect|got it|👍|see (you|ya|u))\b/.test(low) || /\bsee (you|ya|u)\b/.test(said) || !/[a-z0-9]/.test(low)) return null;
 
-  const ask = readAsk(body, isoDay(clock.now()));
+  const ask = fresh;
   const pool = talk === 'which' ? data.ids.map(byId).filter(Boolean) : bookable;
   let hit = ask.day || ask.time ? pool.filter((s) => fits(s, ask)) : [];
   if (!hit.length && pool !== bookable && (ask.day || ask.time)) hit = bookable.filter((s) => fits(s, ask));
@@ -119,9 +156,14 @@ async function family(phone, body, sid, me) {
     const free = hit.filter((s) => s.left > 0);
     const best = free.length ? free : hit;
     if (best.length === 1) {
-      if (best[0].left <= 0) { await talkTo(phone, 'wait', { slot: best[0].id }); return `${tiny(best[0])} is full. Text WAITLIST to get in line.\n${offerTimes(open)}`; }
-      const told = body.match(/\bfor\s+([a-z][\w'-]*(?:\s+[a-z][\w'-]*)?)/i) ? readWho(body.match(/\bfor\s+(.*)$/i)[1].replace(/\b(sun|mon|tue|wed|thu|fri|sat)\w*\b.*|\bat\b.*|\bon\b.*/i, '')) : {};
-      return grab(phone, best[0], { keeper: told.keeper || null, grade: ask.grade || told.grade || null }, me, sid);
+      const slot = best[0];
+      if (slot.left <= 0) { await talkTo(phone, 'wait', { slot: slot.id }); return `${tiny(slot)} is full. Text WAITLIST to get in line.\n${offerTimes(open)}`; }
+      const { who, words } = whoFrom(ask, me);
+      // A day, a time and nothing else is an ask. If there's any doubt, a question first
+      if (ask.time && (ask.day || talk === 'which') && !words) return grab(phone, slot, who, me, sid);
+      await talkTo(phone, 'hold', { slot: slot.id, who });
+      const name = who.keeper || me?.keeper;
+      return `Hold ${tiny(slot)}, ${kind(slot)}${name ? `, for ${name}` : ''}? Text YES and it's yours.${me ? '' : ' Msg rates may apply. STOP ends texts.'}`;
     }
     if (best.length > 1) { await talkTo(phone, 'which', { ids: best.map((s) => s.id) }); return `Which one? ${best.slice(0, 6).map((s) => `${tiny(s)} ${kind(s)}`).join(', or ')}. Text the day and time.`; }
     return offerTimes(open, 'That time isn\'t on the schedule.');
@@ -131,14 +173,29 @@ async function family(phone, body, sid, me) {
     return offerTimes(open, 'Nothing that day.');
   }
   if (/\b(open|times?|avail\w*|schedule|sessions?|spots?|book\w*|week|hi|hello|hey)\b/.test(low)) return offerTimes(open);
-  if (/^(thanks|thank you|thx|ty|ok|okay|great|perfect|got it|👍|yes|see you)\b/.test(low) || !/[a-z]/.test(low)) return null; // a thank-you needs no reply
+  if (/^(ok|okay|yes|no|sure)\b/.test(low)) return null; // needs no reply
   await core.limit(`lost:${phone}`, 3, 24).catch(() => { throw new Quiet(); });
   return `I only do bookings. Text OPEN for times. For anything else, text Laurie at ${LAURIE}.`;
 }
 class Quiet extends Error {}
+async function giveBack(b) {
+  await core.parentAct(b.id, 'cancel');
+  if (b.status === 'waiting') return `OK, you're off the waitlist for ${tiny(b)}.`;
+  return b.texts ? null : `Done. ${b.keeper}'s ${tiny(b)} spot is given back.`; // with texts on, the "given back" text says it
+}
+// Who the spot is for. A brother or sister is asked about rather than booked under the first one's name and grade
+function whoFrom(ask, me) {
+  const rest = plain(ask.rest).replace(/\s+/g, ' ');
+  const m = rest.match(/\bfor\s+(?:my (?:son|daughter|keeper|kid)\s+)?([a-z][\w'-]+)/i) || rest.match(/\bcan\s+(?!i\b|we\b|you\b|my\b|the\b)([a-z][\w'-]+)\b/i) || rest.match(/^\s*([A-Z][a-z'-]+)\s*[,.]?\s*$/);
+  const got = m ? readWho(m[1]) : {};
+  const keeper = got.keeper && leftover(got.keeper) ? got.keeper : null;
+  const words = leftover(keeper ? rest.replace(m[1], ' ') : rest).split(' ').filter((w) => w && !(me?.keeper || '').toLowerCase().split(' ').includes(w)).join(' ');
+  return { who: { keeper, grade: ask.grade }, words };
+}
 
 async function grab(phone, slot, who, me, sid, waitlist = false) {
-  const keeper = who.keeper || me?.keeper, grade = who.grade || me?.grade;
+  const same = !who.keeper || who.keeper.toLowerCase() === me?.keeper?.toLowerCase();
+  const keeper = who.keeper || me?.keeper, grade = who.grade || (same ? me?.grade : null);
   await core.limit(`grab:${phone}`, 12, 24);
   const know = keeper && grade;
   if (waitlist && !know) return `To join a waitlist the first time, use ${SITE()} or text Laurie at ${LAURIE}.`;
@@ -166,11 +223,13 @@ const MENU = `Text me:
 - FULL Tue 4pm
 - MOVE Tue 4pm to 5pm
 - OFF Tue 4pm rain
-Or use ${''}`;
+Or use `;
 const code = () => 100 + Math.floor(Math.random() * 900);
+const POLITE_ONLY = /^(\W|thanks?|thank you|thx|please|great|perfect|sounds good|works?)*$/i;
 const people = (n) => `${n} ${n === 1 ? 'family' : 'families'}`;
 
 async function coach(phone, body, sid, me) {
+  body = body.replace(/^\s*#?(\d{1,3})\s+(yes|no)\b/i, '$2 $1'); // "12 yes" is "yes 12"
   const low = plain(body).toLowerCase().trim();
   const now = clock.now();
   const today = isoDay(now);
@@ -189,32 +248,68 @@ async function coach(phone, body, sid, me) {
   };
 
   // A code from the last message. Only someone holding this phone has seen it
-  const go = low.match(/^(post|off|place|move)\s+(\d{3})$/);
+  const go = low.match(/^(post|off|place|move)\s+(\d{3})[\s.!]*$/);
   if (go) {
     if (talk !== 'sure' || data.word !== go[1] || data.code !== +go[2]) return 'That code is old. Text it again from the start.';
-    await talkTo(phone, null, null);
+    let out;
     if (go[1] === 'post') {
-      const r = await core.postWeek(data.sessions);
+      const r = await core.postWeek(data.sessions, `text-${sid}`);
       const [{ n }] = await q('select count(*)::int n from families where unsub_at is null');
-      return `Up on the site: ${[r.added && `${r.added} new`, r.updated && `${r.updated} updated`].filter(Boolean).join(', ')}.${n ? ` The Sunday email goes to ${people(n)} at 6.` : ''}`;
+      out = `Up on the site: ${[r.added && `${r.added} new`, r.updated && `${r.updated} updated`].filter(Boolean).join(', ')}.${n ? ` The Sunday email goes to ${people(n)} at 6.` : ''}`;
+    } else {
+      await core.changeSlots(data.changes);
+      out = go[1] === 'off' ? 'It\'s off, and everyone booked has been told.' : 'Changed, and everyone booked has been told.';
     }
-    for (const ch of data.changes) await core.changeSlot(ch);
-    return go[1] === 'off' ? 'It\'s off, and everyone booked has been told.' : 'Changed, and everyone booked has been told.';
+    await talkTo(phone, null, null); // only once it worked, so the code can be sent again if it didn't
+    return out;
   }
-  const yes = low.match(/^(yes|y|yep|yeah|ok|okay|accept|no|n|nope|decline)\b[\s,.:#-]*(all\b|\d{1,3}\b)?[\s,.:-]*/);
-  if (yes && (yes[2] || low === yes[1] || held.length)) {
-    const ok = /^(y|ok|acc)/.test(yes[1]);
-    const rest = plain(body).trim().slice(yes[0].length).trim();
+  // YES or NO counts with a number, or all by itself. "No worries" and "OK here's the week" are not answers
+  const word = low.match(/^(yes|y|yep|yeah|ok|okay|accept|no|n|nope|decline)\b/)?.[1];
+  const ok = word && /^(y|ok|acc)/.test(word);
+  const tail = word ? plain(body).trim().slice(word.length).trim() : '';
+  const nums = tail.match(/^[\s#:.,-]*((?:\d{1,3}\b(?!\s*(?::|am\b|pm\b|[a-z]*day))[\s,&#]*(?:and\s+)?)+|all\b)/i);
+  const named = word && !nums && held.filter((b) => b.keeper.split(' ')[0].toLowerCase() === tail.toLowerCase().replace(/\b(to|for)\b|[^a-z' ]/g, ' ').trim());
+  const bare = word && !tail.replace(/[\s.!]+/g, '');
+  if (word && (nums || bare || named.length === 1)) {
+    if (bare && talk === 'sure') {
+      const what = `Text ${data.word.toUpperCase()} ${data.code} ${{ post: 'to put the week up', off: 'to call it off', move: 'to move it', place: 'to change the place' }[data.word]}`;
+      if (ok) return held.length ? `${what}, or answer these with the number:\n${waitingList()}` : `Almost. ${what}.`;
+      if (held.length) return `Say which: NO and a number for these, or do nothing about the last question.\n${waitingList()}`;
+      await talkTo(phone, null, null);
+      return 'OK, I left it as it was.';
+    }
     if (!held.length) return 'Nothing is waiting on you.';
-    const pick = yes[2] === 'all' ? (ok ? held : []) : yes[2] ? held.filter((b) => b.n === +yes[2]) : held.length === 1 ? held : [];
-    if (!pick.length) return yes[2] && yes[2] !== 'all' ? `There's no ${yes[2]} waiting.\n${waitingList()}` : `Which one? Add the number:\n${waitingList()}`;
-    if (!ok) { await core.answer(pick[0].id, false, { reason: rest }); return `OK. ${pick[0].keeper} is told no for ${tiny(pick[0])}, and the spot is open again.`; }
+    const all = /^\W*all/i.test(nums?.[1] || '');
+    const list = nums && !all ? nums[1].match(/\d+/g).map(Number) : [];
+    const gone = list.filter((x) => !held.some((b) => b.n === x));
+    if (gone.length) return `There's no ${gone.join(' or ')} waiting.\n${waitingList()}`;
+    const pick = all ? (ok ? held : []) : list.length ? held.filter((b) => list.includes(b.n)) : named.length === 1 ? named : held.length === 1 ? held : [];
+    if (!pick.length) return `Which one? Add the number:\n${waitingList()}`;
+    const rest = nums ? tail.slice(nums[0].length).trim() : '';
+    if (!ok) {
+      for (const b of pick) await core.answer(b.id, false, { reason: rest });
+      return `OK. ${pick.map((b) => `${b.keeper} is told no for ${tiny(b)}`).join(', and ')}. ${pick.length > 1 ? 'Those spots are' : 'The spot is'} open again.`;
+    }
+    const place = rest ? await placeOnly(rest) : null;
+    if (rest && !place && !POLITE_ONLY.test(rest)) return `I don't know the place "${rest.slice(0, 40)}", so nothing went out. Text YES ${pick[0].n} and the park, like: YES ${pick[0].n} Rockburn Park`;
+    const other = place && pick.find((b) => b.place && b.place !== place);
+    if (other) return `${tiny(other)} is set at ${other.place}. To change that first, text PLACE ${weekday(other.starts_at).slice(0, 3)} ${clockTime(other.starts_at)} ${place}. Then YES ${other.n}.`;
     const done = [], need = [];
     for (const b of pick) {
-      try { const r = await core.answer(b.id, true, { place: rest && pick.length === 1 ? placeFrom(rest) || rest : undefined }); done.push(`${b.keeper} ${tiny(b)} at ${r.s.place}`); } catch (e) { if (e.code !== 'place') throw e; need.push(b); }
+      try { const r = await core.answer(b.id, true, { place }); done.push(`${b.keeper} ${tiny(b)} at ${r.s.place}`); } catch (e) { if (e.code !== 'place') throw e; need.push(b); }
     }
     if (need.length) await talkTo(phone, 'where', { booking: need[0].id });
     return [done.length ? `In: ${done.join('; ')}. The time, place and calendar link went out.` : '', need.length ? `Where is ${tiny(need[0])}? Text the park and ${need[0].keeper} gets confirmed.` : ''].filter(Boolean).join('\n');
+  }
+  if (talk === 'where') {
+    const b = held.find((x) => x.id === data.booking);
+    const ask = readAsk(body.replace(/^place\s+/i, ''), today);
+    const place = b && (!(ask.day || ask.time) || fits(b, ask)) && await placeOnly(ask.rest);
+    if (place) {
+      const r = await core.answer(b.id, true, { place });
+      await talkTo(phone, null, null);
+      return `In: ${r.b.keeper} ${tiny(r.s)} at ${r.s.place}. The time, place and calendar link went out.`;
+    }
   }
   if (/^(menu|\?|commands)$/.test(low)) return `${MENU}${SITE()}/coach`;
   if (/^(week|who|list|schedule)$/.test(low)) {
@@ -228,7 +323,7 @@ async function coach(phone, body, sid, me) {
       const d = `${weekday(s.starts_at).slice(0, 3)} ${shortDate(s.starts_at)}`;
       if (d !== day) { lines.push(`${d}${s.place ? ` ${s.place}` : ' (no place)'}`); day = d; }
       const names = who.filter((b) => b.slot_id === s.id).map((b) => b.keeper + (b.status === 'held' ? '?' : ''));
-      lines.push(` ${clockTime(s.starts_at)} ${s.active}/${s.spots}${names.length ? ` ${names.join(', ')}` : ''}`);
+      lines.push(` ${clockTime(s.starts_at)} ${s.spots ? `${s.active}/${s.spots}` : 'full'}${names.length ? ` ${names.join(', ')}` : ''}`);
     }
     return `${lines.join('\n')}${held.length ? '\n? = waiting on your YES' : ''}`;
   }
@@ -269,12 +364,13 @@ async function coach(phone, body, sid, me) {
   const settings = (await q('select open_spots from settings'))[0];
   const week = readWeek(body, today, settings.open_spots);
   const drafting = talk === 'sure' && data.word === 'post';
-  const place = placeFrom(body.replace(/^place\s+/i, ''));
   if (week.sessions.length && !/^place\b/i.test(low)) {
     const old = drafting ? data.sessions.filter((o) => !week.sessions.some((x) => x.date === o.date && x.time === o.time)) : [];
     return draft([...old, ...week.sessions].sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1)), week.skipped);
   }
   const ask = readAsk(body.replace(/^place\s+/i, ''), today);
+  const place = body.length < 120 && !/\?/.test(body) ? await placeOnly(ask.rest) : null;
+  if (/^place\b/i.test(low) && !place) return 'I need the day and a park or school I can recognize, like: PLACE Tue Rockburn Park';
   if (place && (ask.day || ask.time)) {
     if (drafting && !ask.time) return draft(data.sessions.map((s) => (s.date === ask.day ? { ...s, place } : s)), []);
     const hit = (await slotsNow()).filter((s) => fits(s, ask) && s.place !== place);
@@ -282,16 +378,11 @@ async function coach(phone, body, sid, me) {
     const told = hit.filter((s) => s.place).reduce((n, s) => n + s.active, 0);
     const changes = hit.map((s) => ({ slot: s.id, place }));
     if (told) return sure('place', changes, `Change ${hit.map(tiny).join(', ')} to ${place}? ${people(told)} will be told.`);
-    for (const ch of changes) await core.changeSlot(ch);
+    await core.changeSlots(changes);
     return `${hit.map(tiny).join(', ')}: ${place}.`;
   }
   if (drafting && place) return draft(data.sessions.map((s) => (s.place ? s : { ...s, place })), []);
-  if (talk === 'where' && low.length < 60 && !/\?$/.test(low)) {
-    await talkTo(phone, null, null);
-    const r = await core.answer(data.booking, true, { place: place || body });
-    return `In: ${r.b.keeper} ${tiny(r.s)} at ${r.s.place}. The time, place and calendar link went out.`;
-  }
-  if (/^(thanks|thank you|thx|great|perfect|👍)/.test(low)) return null;
+  if (/^(thanks|thank you|thx|great|perfect|👍)/.test(low) || (word && !held.length && !talk)) return null;
   return `I didn't catch that. ${held.length ? `Waiting on you:\n${waitingList()}\nText YES or NO and the number. ` : ''}Text MENU for everything I can do.`;
 
   async function sure(word, changes, question) {
@@ -326,7 +417,7 @@ export async function onText({ sid, from, body }) {
 
   if (STOP.test(words)) {
     await q('insert into phones (phone, stopped_at, used_at) values ($1,$2,$2) on conflict (phone) do update set stopped_at=$2, talk=null', [from, now]);
-    if (isCoach) return;
+    if (isCoach) { await write(q, 'stopped', null, null, { once: `stopped:${isoDay(now)}` }); return; }
     // CANCEL is a word the phone companies treat as STOP. A parent may have meant the booking, so Laurie hears about it
     const mine = await q("select b.keeper, s.starts_at from bookings b join slots s on s.id=b.slot_id where b.phone=$1 and b.status in ('held','confirmed') and s.starts_at > $2 order by s.starts_at", [from, now]);
     if (/^cancel$/i.test(words) && mine.length) await say(q, process.env.COACH_PHONE, 'note', `Pells: ${mine[0].keeper}'s family (${pretty(from)}) texted CANCEL. That only stops our texts. They're still booked ${mine.map(tiny).join(', ')}. Ask them which they meant.`);

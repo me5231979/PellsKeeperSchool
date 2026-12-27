@@ -26,6 +26,8 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 - A freed spot goes to the waitlist first. That family has 3 hours, or until 10am if it's night.
 - Links in messages only show a page. Something changes when a person presses a button, so a mail scanner can't answer for anyone.
 - Family details are deleted 30 days after the session. The words of incoming texts are dropped after a day.
+- By text, YES or NO counts only with a number, a keeper's name, or all by itself. Anything longer is never taken as an answer. Big changes need the code from the last text, which only Laurie's own phone has seen.
+- A parent's text books at once only when it's a day, a time and nothing else. Otherwise it asks first.
 - Texts stop at `TEXT_CAP` parts a day (150), so a flood can't run up a bill. Emails carry on.
 
 ## Switching it on
@@ -46,11 +48,12 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 | `RESEND_API_KEY`, `MAIL_FROM` | From Resend, after the domain is verified. `Pells Keeper School <bookings@pellskeeperschool.com>` |
 | `MAIL_ADDRESS` | The postal address the law wants at the bottom of the Sunday email |
 | `TEXT_MODE` | `off` until the number is approved, then `live` |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | From Twilio. In Twilio, point the number's incoming messages at `https://SITE/api/sms` |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | From Twilio. In Twilio, point the number's incoming messages at `https://SITE/api/sms`, and put the same address in the fallback box so a text is tried twice |
 
 ## When something goes wrong
 
-- **A message didn't get through:** it's tried 6 times over about 17 hours, then shows on `/coach` with the family's number to text.
+- **A message didn't get through:** it's tried 6 times over about 17 hours, then shows on `/coach` with the family's number to text. Messages stuck for over an hour show there too.
+- **Laurie texts STOP or CANCEL by accident:** phone companies block the number. She gets an email about it, `/coach` says so, and START turns it back on.
 - **Laurie loses the phone:** change `COACH_KEY` and redeploy. Every phone is signed out, and the old link stops working.
 - **A link got out:** changing `BOOKING_SECRET` ends every link already sent. Families still have their emails.
 - **Turn booking off:** remove `DATABASE_URL` and redeploy. The home page goes back to the Request form.
@@ -59,6 +62,6 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 
 ## Working on it
 
-`npm install`, then a Postgres on this computer and `DATABASE_URL=… npm test`. The tests wipe their database, and refuse any whose name doesn't have `_test` in it. `npm run dev` runs the site at localhost:3000.
+`npm install`, then a Postgres on this computer and `DATABASE_URL=… npm test`. The tests wipe their database, and refuse any whose name doesn't have `_test` in it. `node test/story.js` prints a whole week as texts, and `node test/soak.js` has everyone press everything at once for 20 seconds. `npm run dev` runs the site at localhost:3000.
 
 On a preview nothing is really sent. `/phones` has pretend phones and an inbox to try it with.
