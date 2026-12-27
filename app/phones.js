@@ -7,7 +7,8 @@ import { $, esc, main, api, show, broken, phone } from './kit.js';
 
 const ask = new URLSearchParams(window.location.search);
 const solo = ask.has('phone') || ask.has('mail');
-const linked = (t) => esc(t).replace(/https?:\/\/[^\s]+/g, (u) => `<a href="${u}">${u.replace(/^https?:\/\//, '').replace(/([#?]).*$/, '$1…')}</a>`);
+// Links to this preview are shown with the address the site will have; they still open the preview
+const linked = (t) => esc(t).replace(/https?:\/\/[^\s]+/g, (u) => `<a href="${u}">${u.replace(location.origin, 'pellskeeperschool.com').replace(/^https?:\/\//, '').replace(/([#?]).*$/, '$1…')}</a>`);
 const talk = (d, num, name, coach) => {
   const list = [...d.out.filter((m) => m.channel === 'text' && m.to_addr === num && m.status === 'standin').map((m) => ({ at: +new Date(m.created_at), id: m.id, body: m.body_text, in: true })), ...d.in.filter((m) => m.phone === num).map((m) => ({ at: +new Date(m.at), id: 0, body: m.body }))].sort((a, b) => a.at - b.at || a.id - b.id);
   return `<section class="talk"><header>Pells Booking<small>${esc(solo ? d.line : `${name}’s phone, ${phone(num)}`)}</small></header>
