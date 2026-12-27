@@ -20,7 +20,7 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 ## Rules worth knowing
 
 - A tap holds the spot at once. The session's row is locked while that happens, so the last spot goes to one family.
-- Laurie has 12 hours. No answer counts as a yes if the session has a location. Both are in Settings on `/coach`.
+- Laurie has 12 hours, and if that runs out overnight, until 9 AM. No answer counts as a yes if the session has a location. Both are in Settings on `/coach`.
 - Nothing is confirmed without a location.
 - Online booking closes 2 hours before a session.
 - A freed spot goes to the waitlist first. That family has 3 hours, or until 10am if it's night.

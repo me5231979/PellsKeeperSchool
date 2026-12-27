@@ -66,7 +66,10 @@ const set = async (sql, b, fields) => {
 };
 const answerBy = async (sql, s) => {
   const [{ hold_hours }] = await sql('select hold_hours from settings');
-  return earlier(new Date(+clock.now() + hold_hours * HOUR), new Date(+s.starts_at - LAST_CALL));
+  let by = new Date(+clock.now() + hold_hours * HOUR);
+  const h = hourOf(by);
+  if (h >= 21 || h < 9) by = eastern(h >= 21 ? addDays(isoDay(by), 1) : isoDay(by), '09:00'); // her time never runs out while she's asleep
+  return earlier(by, new Date(+s.starts_at - LAST_CALL));
 };
 
 // A freed spot goes to the first family waiting before anyone else sees it

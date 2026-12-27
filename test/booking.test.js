@@ -97,13 +97,14 @@ test('no answer: a reminder, then it counts as yes', async () => {
   const { b } = await core.hold(parent({ slot: s.id }));
   at('2027-01-04', '14:01'); await core.tick(); await core.tick();
   assert.equal((await mails('nudge')).length, 1);
-  at('2027-01-04', '22:01'); await core.tick();
+  at('2027-01-04', '22:01'); await core.tick(); assert.equal(await status(b.id), 'held', 'her time never runs out overnight');
+  at('2027-01-05', '09:01'); await core.tick();
   assert.equal(await status(b.id), 'confirmed');
 });
 test('no answer and no place: it stays held and Laurie is asked for the place', async () => {
   const s = await slot({ place: '' });
   const { b } = await core.hold(parent({ slot: s.id }));
-  at('2027-01-04', '22:01'); await core.tick();
+  at('2027-01-05', '09:01'); await core.tick();
   assert.equal(await status(b.id), 'held');
   await core.changeSlot({ slot: s.id, place: 'Troy Park' });
   assert.equal(await status(b.id), 'confirmed', 'the place was all it was waiting for');
@@ -112,8 +113,18 @@ test('no answer can also mean no', async () => {
   await q("update settings set no_answer='release'");
   const s = await slot();
   const { b } = await core.hold(parent({ slot: s.id }));
-  at('2027-01-04', '22:01'); await core.tick();
+  at('2027-01-05', '09:01'); await core.tick();
   assert.equal(await status(b.id), 'released');
+});
+test('a daytime deadline is left alone, and an early session still gets its answer before it starts', async () => {
+  const s = await slot({ spots: 2 });
+  at('2027-01-04', '07:00');
+  const { b } = await core.hold(parent({ slot: s.id }));
+  assert.equal(b.answer_by.toISOString(), '2027-01-05T00:00:00.000Z', '7pm the same day');
+  const early = await slot({ time: '08:00' });
+  at('2027-01-04', '18:00');
+  const { b: e } = await core.hold(parent({ slot: early.id, phone: '410-555-0177', email: 'e@example.com' }));
+  assert.ok(+e.answer_by < +early.starts_at);
 });
 test('accept and the clock racing never confirms and declines', async () => {
   const s = await slot();
