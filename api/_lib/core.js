@@ -335,9 +335,9 @@ export async function publicWeek() {
         const left = Math.max(0, s.spots - s.active);
         return {
           id: s.id, time: clockTime(s.starts_at), level: s.level, label: s.label || undefined, price: s.price || undefined,
-          about: [s.place && s.place !== main ? `This session is at ${s.place}.` : '', s.note || ''].filter(Boolean).join(' ') || undefined,
+          about: [s.place === main ? '' : s.place ? `This session is at ${s.place}.` : 'Location to come for this one.', s.note || ''].filter(Boolean).join(' ') || undefined,
           tag: s.level === 'all' && s.first_grade ? `${{ yellow: 'Yellow', red: 'Red', black: 'Black' }[groupOf(s.first_grade)]} so far` : undefined,
-          location: s.place || undefined,
+          location: s.place || (main ? 'Location to come' : undefined),
           ...(left ? { spots: left } : { booked: true }),
           waitlist: !left || undefined, late: +s.starts_at - CUTOFF <= +now || undefined,
         };

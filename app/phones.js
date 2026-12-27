@@ -2,7 +2,7 @@
 //   /phones                      everything side by side
 //   /phones?phone=+1410…&name=…  one phone, full screen
 //   /phones?mail=ID              one email, full screen
-//   /phones?stage=/coach         any page at phone size, turned on its side and enlarged for pictures. Two or more stand side by side
+//   /phones?stage=/coach         any page at phone size, turned on its side and enlarged for pictures. Two or more stand side by side, and &trim leaves only the sessions on the home page
 import { $, esc, main, api, show, broken, phone } from './kit.js';
 
 const ask = new URLSearchParams(window.location.search);
@@ -57,7 +57,11 @@ try {
     paths.forEach((path, i) => {
       const f = Object.assign(document.createElement('iframe'), { title: `Phone ${i + 1}`, src: path });
       Object.assign(f.style, { width: `${w}px`, height: `${h}px`, transform: paths.length > 1 ? `translate(${i * (w + 12) * k}px, 0) scale(${k})` : `translate(0, ${w * k}px) rotate(-90deg) scale(${k})` });
-      f.addEventListener('load', () => f.contentDocument.documentElement.style.setProperty('scrollbar-width', 'none')); // phones don't show one
+      f.addEventListener('load', () => {
+        const css = document.createElement('style');
+        css.textContent = `* { scrollbar-width: none; }${ask.has('trim') ? ' main > section:not(#private), main > div:not(#private), .footer, .tg, .hero, .strip { display: none !important; }' : ''}`; // phones don't show scrollbars
+        f.contentDocument.head.append(css);
+      });
       $('.stage').append(f);
     });
   })() : draw());
