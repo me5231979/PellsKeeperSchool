@@ -12,7 +12,8 @@
   const copyText = async (text) => {
     try { await navigator.clipboard.writeText(text); return true; } catch {
       const ta = Object.assign(document.createElement('textarea'), { value: text });
-      ta.style.cssText = 'position:fixed;opacity:0';
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
       document.body.append(ta); ta.select();
       const ok = document.execCommand('copy'); ta.remove(); return ok;
     }
@@ -53,7 +54,10 @@
   // Training groups (see the Training groups panel). Old school-level names still work.
   const LEVELS = { yellow: 'Yellow · Learning · Gr. 3–5', red: 'Red · Growing · Gr. 6–8', black: 'Black · Perfecting · Gr. 9–12', all: 'All levels' };
   const ALIAS = { elementary: 'yellow', middle: 'red', high: 'black' };
-  const lvl = (s) => ALIAS[s.level] || s.level;
+  const lvl = (s) => {
+    const key = ALIAS[s.level] || s.level;
+    return Object.prototype.hasOwnProperty.call(LEVELS, key) ? key : 'all';
+  };
   const dot = (key) => (key === 'all' ? '' : `<span class="lvl-dot lvl-${key}" aria-hidden="true"></span>`);
   if (pt && ptGrid) {
     // Dates: each day gets its date from weekStart (the Monday), e.g. "Monday" + "11/23"
@@ -160,13 +164,48 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
     };
     Object.keys(required).forEach((id) => $('#' + id).addEventListener('blur', (e) => { if (e.target.value) check(id); }));
 
-    // Remember the parent's details on this device so repeat requests are quick
+    // Remember only the parent's name and phone on this device, for 7 days.
+    // Keeper name, age, grade, and team stay in the form and are never stored.
     const KEY = 'pks-booking';
-    const FIELDS = ['parent', 'phone', 'keeper', 'age', 'grade', 'team'];
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
-      FIELDS.forEach((k) => { if (saved[k]) form.elements[k].value = saved[k]; });
-    } catch { /* storage unavailable */ }
+    const KEEP = ['parent', 'phone'];
+    const CHILD = ['keeper', 'age', 'grade', 'team'];
+    const TTL_MS = 7 * 24 * 60 * 60 * 1000;
+    const clearSaved = () => { try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ } };
+    const readSaved = () => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+        if (!saved || typeof saved !== 'object' || !saved.expires || saved.expires < Date.now()) {
+          clearSaved();
+          return {};
+        }
+        return { parent: typeof saved.parent === 'string' ? saved.parent : '', phone: typeof saved.phone === 'string' ? saved.phone : '' };
+      } catch {
+        clearSaved();
+        return {};
+      }
+    };
+    const writeSaved = () => {
+      try {
+        const parent = form.elements.parent.value.trim();
+        const phone = form.elements.phone.value.trim();
+        if (!parent && !phone) { clearSaved(); return; }
+        localStorage.setItem(KEY, JSON.stringify({ parent, phone, expires: Date.now() + TTL_MS }));
+      } catch { /* storage unavailable */ }
+    };
+    const fillSaved = () => {
+      const saved = readSaved();
+      KEEP.forEach((k) => { form.elements[k].value = saved[k] || ''; });
+    };
+    fillSaved();
+    KEEP.forEach((k) => form.elements[k].addEventListener('input', writeSaved));
+    const clearDetails = $('[data-clear-details]', form);
+    if (clearDetails) clearDetails.addEventListener('click', () => {
+      clearSaved();
+      [...KEEP, ...CHILD].forEach((k) => { form.elements[k].value = ''; });
+      Object.keys(required).forEach((id) => { $('#' + id + '-err').hidden = true; $('#' + id).removeAttribute('aria-invalid'); $('#' + id).removeAttribute('aria-describedby'); });
+      status.textContent = 'Details cleared from this device.';
+      $('#b-parent').focus();
+    });
 
     const message = () => {
       const f = form.elements;
@@ -215,21 +254,21 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
     $$('[data-send]', form).forEach((btn) => btn.addEventListener('click', async () => {
       const bad = Object.keys(required).filter((id) => !check(id));
       if (bad.length) { $('#' + bad[0]).focus(); return; }
-      try {
-        localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, form.elements[k].value]))));
-      } catch { /* storage unavailable */ }
+      writeSaved();
       const { subject, body } = message();
       const how = btn.dataset.send;
       if (how === 'copy') {
         const ok = await copyText(`To: ${pt.email}\nSubject: ${subject}\n\n${body}`);
         flash(btn, ok ? 'Copied ✓' : 'Copy failed');
         status.textContent = ok ? `Request copied. Paste it into a text to ${pt.phoneDisplay} or an email to ${pt.email}.` : '';
+        if (ok) clearSaved();
         return;
       }
       if (how === 'sms') window.location.href = `sms:${phone}?&body=${encodeURIComponent(body)}`;
       if (how === 'email') window.location.href = `mailto:${pt.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
       if (how === 'gmail') window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(pt.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank', 'noopener');
       status.textContent = 'Opening your app with the request filled in.';
+      clearSaved();
     }));
   }
 

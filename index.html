@@ -11,11 +11,10 @@
   <!-- Link previews (Facebook, iMessage, WhatsApp, X) -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Pells Keeper School">
-  <!-- Uses the Vercel address until pellskeeperschool.com is connected; then switch these two back. -->
-  <meta property="og:url" content="https://pellskeeperschool.vercel.app/">
+  <meta property="og:url" content="https://pellskeeperschool.com/">
   <meta property="og:title" content="Pells Keeper School · Goalkeeper Camps &amp; Training">
   <meta property="og:description" content="Goalkeeper-only camps and group training in Howard County, MD. Small groups by skill level with U.S. Youth National Team goalkeeper coach Laurie Pells George.">
-  <meta property="og:image" content="https://pellskeeperschool.vercel.app/assets/img/og-image.jpg?v=2">
+  <meta property="og:image" content="https://pellskeeperschool.com/assets/img/og-image.jpg?v=2">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Pells Keeper School crest and name over a team photo: Built for keepers. Only keepers.">
@@ -618,6 +617,7 @@
           <input id="b-team" name="team">
         </div>
       </div>
+      <p class="sheet-privacy">If you leave this form unfinished, your name and phone can stay on this device for up to 7 days. They are cleared after you send a request. Your keeper’s name, age, grade, and team are never saved. Nothing is stored on our website. <button class="link" type="button" data-clear-details>Clear my details</button></p>
       <p class="sheet-label">Send your request</p>
       <div class="sheet-actions">
         <button class="btn btn-red" type="button" data-send="sms"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Text Laurie</button>
@@ -630,7 +630,7 @@
     </form>
   </dialog>
 
-  <script src="private-sessions.js"></script>
+  <script src="private-sessions.js" defer></script>
   <script src="main.js" defer></script>
   <!-- Vercel Web Analytics (turn on in the Vercel dashboard: Project → Analytics) -->
   <script defer src="/_vercel/insights/script.js"></script>
