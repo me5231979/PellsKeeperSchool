@@ -21,7 +21,7 @@ Edit **`private-sessions.js`**. The schedule on the site is built from it, so th
    - `waitlist: true`: with `booked`, adds a Join waitlist button
    - `price`, `tag`, `about`, `label`: optional extras
 
-Request and Waitlist open a short form (parent, phone, keeper). Parents then send it by text, email app or Gmail, or copy it. It goes to `phone` and `email`.
+Request and Waitlist open a short form (parent, phone, keeper). Parents then send it by text, email app or Gmail, or copy it. It goes to `phone` and `email`. The form can remember only the parent’s name and phone on that device for 7 days; keeper details are not stored, and a successful send clears the saved name and phone.
 
 ## Before launch, replace these
 
@@ -33,7 +33,8 @@ Request and Waitlist open a short form (parent, phone, keeper). Parents then sen
 
 ## Hosting and SEO
 
-- Hosted on Vercel (`vercel.json` sets the security and caching headers). Browsers always re-check HTML, CSS and JS, so there are no version tags to bump.
+- Hosted on Vercel (`vercel.json` sets the security and caching headers, including Content-Security-Policy). Browsers always re-check HTML, CSS and JS, so there are no version tags to bump.
+- `.vercelignore` keeps `CLAUDE.md` and `README.md` off the public deployment.
 - The site address `https://pellskeeperschool.com/` appears in `index.html` (canonical, link-preview tags, business details), `robots.txt` and `sitemap.xml`. If the domain changes, find and replace it.
 - Upcoming camps are published to Google as events, built automatically from the camp cards.
 - Vercel Web Analytics: switch it on under Project → Analytics. The script tag is already on the page.

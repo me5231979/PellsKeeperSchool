@@ -406,6 +406,8 @@ figure { margin: 0; }
 .sheet-actions.is-desktop [data-send="copy"] { order: 4; }
 .sheet-note { font-size: .8125rem; color: var(--muted); }
 .sheet-note a { color: var(--red-ink); font-weight: 600; }
+.sheet-privacy { font-size: .8125rem; color: var(--muted); }
+.sheet-privacy .link { display: inline-flex; align-items: center; min-height: 44px; font-size: inherit; }
 @media (max-width: 480px) {
   .sheet { width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; }
   .sheet-inner { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
@@ -426,6 +428,14 @@ figure { margin: 0; }
 .social a:hover { background: var(--red); border-color: var(--red); }
 .social svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .contact-list li a + a { margin-top: 2px; }
+
+/* ===== 404 ===== */
+.nf { min-height: 100dvh; display: grid; place-items: center; padding: 32px 16px; background: var(--ink); color: #fff; text-align: center; }
+.nf img { margin: 0 auto 24px; }
+.nf h1 { color: #fff; font-size: clamp(3rem, 12vw, 6rem); font-weight: 800; text-transform: uppercase; line-height: .95; }
+.nf h1 span { color: var(--red); }
+.nf p { margin: 16px auto 28px; max-width: 40ch; color: rgba(255,255,255,.8); }
+.nf .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 
 /* ===== Reveal ===== */
 .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
