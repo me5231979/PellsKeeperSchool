@@ -131,7 +131,7 @@ function draw() {
   show(`<h1>My week</h1>
     ${bell()}${nextCard()}${reqs.map(card).join('')}
     <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
-      <button class="btn btn-red" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>${heardCard()}</form>
+      <button class="btn ${reqs.length || next || bell() ? 'btn-dark' : 'btn-red'}" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>${heardCard()}</form>
     ${days.length ? `<p class="hint">Or tap a time when it’s booked. Tap again to open it.</p>${days.map(day).join('')}` : '<div class="card"><p><strong>No times are on the site right now.</strong> Families see “Ask for this week’s times”. Put up your week below.</p></div>'}
     <div class="stack"><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a></div>
     ${week.changes.length ? `<details class="card fold-card"><summary><strong>What changed</strong></summary><ul class="log">${week.changes.map((c) => `<li><div>${esc(c.what)}<small>${esc(clock(c.at))}${c.undone ? ', undone' : ''}</small></div>${c.undone ? '' : `<button class="btn btn-line" type="button" data-undo="${esc(c.id)}">Undo</button>`}</li>`).join('')}</ul></details>` : ''}
@@ -330,12 +330,12 @@ main.addEventListener('input', (e) => { if (e.target.id === 'tell') said = e.tar
 
 // ---------- Staying right ----------
 async function refresh() {
-  try { const w = await api('coach'); week = w; if (w.booking) window.location.reload(); else keepPlace(redraw); return true; } catch (e) { if (e.status === 401) signin(); return false; }
+  try { const w = await api('coach'), look = (x) => JSON.stringify([x?.slots, x?.changes, x?.alerts]), same = look(w) === look(week); week = w; if (w.booking) window.location.reload(); else if (!same) keepPlace(redraw); return true; } catch (e) { if (e.status === 401) signin(); return false; }
 }
 const showAsked = () => { const el = asked && document.getElementById(`r-${asked}`); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('is-new'); } else if (asked) toast('That request has been answered or taken back.'); asked = null; };
 navigator.serviceWorker?.addEventListener('message', async (e) => { if (e.data?.open !== undefined) { asked = e.data.open; if (view !== 'list') view = 'list'; if (week) { await refresh(); showAsked(); } } else if (quiet()) refresh(); });
 setInterval(() => { if (!document.hidden && quiet()) refresh(); }, 30_000);
-const quiet = () => week && !week.booking && !sending && view === 'list' && !heard && !$('dialog[open]') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+const quiet = () => week && !week.booking && !sending && view === 'list' && !heard && !$('dialog[open], details[open]') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && quiet()) refresh(); });
 const line = () => { document.body.classList.toggle('is-offline', !navigator.onLine); };
 window.addEventListener('offline', line);
