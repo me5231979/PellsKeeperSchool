@@ -63,6 +63,27 @@ test('sentences: what she says is what it proposes, day and date in full', async
   ]) assert.equal(await heard(say, picks), want, say);
 });
 
+test('on a Thursday with next week already up, a day’s name finds the week that has it', async () => {
+  await fresh(); at('2026-12-31', '11:00'); await apply(flat(await weekPlan(WEEK)), id());
+  for (const [say, want, picks] of [
+    ['cancel Saturday 9', 'Saturday 1/9, 9am Open>Off the site'],
+    ['Saturday 1/9 9am is booked', 'Saturday 1/9, 9am Open>Booked'],
+    ['cancel saturday', 'Saturday 1/9, 9am Open>Off the site; Saturday 1/9, 10am Open>Off the site; Saturday 1/9, 11am Open>Off the site'],
+    ['next saturday 9 is booked', 'Saturday 1/9, 9am Open>Booked'],
+    ['add saturday 1 pm', 'ASK Saturday 1/2|Saturday 1/9'],
+    ['add sunday 2 pm', 'Sunday 1/3, 2pm New>Open'],
+    ['add monday 6 pm', 'Monday 1/4, 6pm New>Open'],
+    ['move saturday 9am to sunday 10am', 'Saturday 1/9, 9am Move>Sunday 1/10, 10am'],
+    ['saturday 8 is booked', '! There’s no 8 on Saturday 1/9 on the site.'],
+    ['sat nine is book it and wensday for is full', 'Saturday 1/9, 9am Open>Booked; ! There’s no 4 on Saturday 1/9 on the site.'],
+    ['saturday 9 is booked and wensday is full', 'Saturday 1/9, 9am Open>Booked; ! I didn’t understand “wensday is full”.'],
+  ]) assert.equal(await heard(say, picks), want, say);
+  await apply(flat(await weekPlan('Saturday 1/2 Troy Park\n10am open')), id());
+  assert.equal(await heard('saturday 10 is booked'), 'Saturday 1/2, 10am Open>Booked');
+  assert.equal(await heard('saturday 9 is booked'), 'ASK Saturday 1/9');
+  await reset();
+});
+
 test('half-heard or wrong: it asks or says so, and never guesses', async () => {
   for (const say of ['tuesday 3 is bucked', "don't cancel saturday 9", 'saturday 9']) assert.match(await heard(say), /^ASK Mark it booked\|Open it\|Take it off/, say);
   for (const say of ['banana', 'booked', '7 pm is booked', '3:30 pm booked', 'hey laurie here', 'friday is booked', 'move tuesday 5pm', '99 pm booked', '', '💥', '3pm '.repeat(400), 'thursday 9am open yesterday 2/30']) {

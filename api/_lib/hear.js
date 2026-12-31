@@ -8,7 +8,7 @@ import { state } from './board.js';
 
 const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
 const tidy = (t) => String(t ?? '').slice(0, 2_000).normalize('NFKC').replace(/[‘’]/g, "'").replace(/\r/g, '')
-  .replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').replace(/\bo'?\s?clock\b/gi, ' ')
+  .replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').replace(/\bfor(?=\s*(?:pm|am|is|are)\b)/gi, '4').replace(/\btoo?(?=\s*(?:pm|am)\b)/gi, '2').replace(/\bate(?=\s*(?:pm|am|is)\b)/gi, '8') // how a phone hears four, two and eight.replace(/\bo'?\s?clock\b/gi, ' ')
   .replace(new RegExp(`\\b(${Object.keys(NUM).join('|')})\\b`, 'gi'), (w) => NUM[w.toLowerCase()])
   .replace(/\bhalf past (\d{1,2})\b/gi, '$1:30').replace(/\bquarter past (\d{1,2})\b/gi, '$1:15')
   .replace(/\b(\d{1,2})\s+thirty\b/gi, '$1:30').replace(/\b(\d{1,2})\s+fifteen\b/gi, '$1:15').replace(/\b(\d{1,2})\s+forty[- ]?five\b/gi, '$1:45')
@@ -43,9 +43,10 @@ function piece(raw, today) {
   const verb = verbOf(t.replace(DATES, ' '));
   if (verb === 'move') {
     const i = t.search(/\s(to|until|into)\s/i);
-    if (i > 0) { const right = t.slice(i); t = t.slice(0, i); p.to = { day: dayIn(right, today), time: times(right.replace(DATES, ' '))[0] || null, place: placeFrom(right.replace(/^\s*(to|until|into)\s/i, '')) }; }
+    if (i > 0) { const right = t.slice(i); t = t.slice(0, i); p.to = { day: dayIn(right, today), named: onlyName(right), time: times(right.replace(DATES, ' '))[0] || null, place: placeFrom(right.replace(/^\s*(to|until|into)\s/i, '')) }; }
   }
   p.day = at && dayIn(t, today);
+  p.named = !!p.day && onlyName(t);
   p.week = at && /\bnext\s/i.test(at[0]);
   t = t.replace(DATES, ' ');
   const one = /\b1 (?:more )?(?:spot|place|slot|kid|keeper)s? (?:is |was |just |got |has been )*(?:taken|booked|filled|gone)\b/i.test(t);
@@ -62,20 +63,26 @@ function piece(raw, today) {
   p.whole = /\b(full|sold out|filled|(all|completely|totally|both) (booked|taken|gone))\b/i.test(t) || undefined; // “full” leaves nothing to ask
   return p;
 }
-const dayIn = (t, today) => { const m = t.match(DATES); return m ? dateFrom(m[0].replace(/^(next|this)\s+/i, '').replace(/^tonight$/i, 'today').replace(/'s$/, ''), today)?.iso || null : null; };
+// "Saturday" alone could be this one or the next; "Saturday 1/9", "today" and "tomorrow" can't
+const dated = (t) => (t.match(DATES) || []).find((m) => /\d|today|tonight|tomorrow/i.test(m));
+const onlyName = (t) => !!t.match(DATES) && !dated(t);
+const dayIn = (t, today) => { const m = [dated(t) || t.match(DATES)?.[0]]; return m[0] ? dateFrom(m[0].replace(/^(next|this)\s+/i, '').replace(/^tonight$/i, 'today').replace(/'s$/, ''), today)?.iso || null : null; };
+
+const FILLER = /\b(it'?s?|is|are|was|they'?re|both|all|completely|totally|now|full|filled|booked|book|taken|gone|sold|out|the|that'?s?|this|so|off|on|site|open|available|free|please|thanks?|you|wait\s?list(ed)?|with|a|an|for|room|spots?|left|only|has|have|too|also|there|up|back|cancel(led|ed)?|remove|take)\b|\d+|(am|pm)\b/gi;
 
 // Phrases into orders: "3 and 4 are booked, cancel Saturday 9" is three of them
 export function orders(text, today) {
   const out = [];
   for (const line of tidy(text).split(/\n|;|[.?!](?=\s|$)/).map((l) => l.trim()).filter(Boolean)) {
-    let day = null, week = false, last = null, lone = null;
+    let day = null, week = false, named = false, last = null, lone = null;
     const group = [];
     for (const raw of line.split(/,|\band\b|\bbut\b|\bthen\b|\balso\b|&/i).map((s) => s.trim()).filter(Boolean)) {
       const p = piece(raw, today);
-      if (p.day) { day = p.day; week = p.week; } else { p.day = day; p.week = week; }
+      if (p.day) { day = p.day; week = p.week; named = p.named; } else { p.day = day; p.week = week; p.named = named; }
       const own = p.day && raw.match(DATES);
       if (p.times.length) { if (lone && !p.verb) p.verb = lone.verb; lone = null; for (const time of p.times) { last = { ...p, time }; group.push(last); } }
       else if (own && (p.verb || p.place || p.to)) { lone = { ...p, time: null }; group.push(lone); last = lone; } // a whole day, unless times follow
+      else if (last && p.verb && p.verb !== 'count' && p.level === 'all' && !p.place && /[a-z]/i.test(raw.replace(FILLER, ' '))) out.push({ lost: raw }); // a session of its own that wasn't heard right
       else if (last) { // "…, for 3": more about the one before
         if (p.count !== undefined) last.count = p.count;
         for (const k of ['one', 'place', 'waitlist', 'whole']) last[k] ??= p[k];
@@ -85,7 +92,7 @@ export function orders(text, today) {
       else out.push({ lost: raw });
     }
     const only = [...new Set(group.map((g) => g.day).filter(Boolean))];
-    if (only.length === 1) for (const g of group) g.day ??= only[0]; // "3 and 4 are booked today"
+    if (only.length === 1) for (const g of group) { g.named = g.day ? g.named : named; g.day ??= only[0]; } // "3 and 4 are booked today"
     // "3 and 4 are booked": the 3 takes the word that comes after it, or else the one before
     group.forEach((g, i) => { if (!g.verb && !g.place) g.verb = group.slice(i + 1).find((x) => x.verb)?.verb || group.slice(0, i).reverse().find((x) => x.verb)?.verb || null; });
     // "cancel Saturday, 9 and 10" means those two, not the day
@@ -97,6 +104,7 @@ export function orders(text, today) {
 
 const upcoming = () => q('select * from slots where starts_at > $1 and starts_at < $2 order by starts_at, created_at, id', [clock.now(), new Date(+clock.now() + 60 * 24 * HOUR)]);
 const line = (s, to) => ({ when: `${dayAndDate(s.starts_at)}, ${clockTime(s.starts_at)}`, about: s.label || { yellow: 'Yellow group', red: 'Red group', black: 'Black group', all: '' }[s.level], from: state(s), to });
+const weekday = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 const nice = (iso) => `${weekdayOfIso(iso)} ${+iso.slice(5, 7)}/${+iso.slice(8)}`;
 class Ask extends Error { constructor(say, options) { super(say); this.options = options; } }
 
@@ -138,7 +146,18 @@ export async function hear(text, picks = []) {
     for (const o of orders(text, today)) {
       if (o.lost) { missed.push(`I didn’t understand “${o.lost.slice(0, 60)}”.`); continue; }
       let { day } = o;
-      if (day && o.week && slots.some((s) => isoDay(s.starts_at) === addDays(day, 7))) day = ask(`Which ${weekdayOfIso(day)}?`, [day, addDays(day, 7)].map((d) => ({ value: d, label: nice(d) })));
+      const has = (d) => slots.some((s) => isoDay(s.starts_at) === d);
+      const which = (d, t) => slots.some((s) => isoDay(s.starts_at) === d && (!t || fits(s, t)) && (!s.closed || o.verb === 'open' || o.verb === 'add'));
+      if (day && o.named) { // only the day's name: next week may be up already
+        const later = [1, 2, 3].map((n) => addDays(day, 7 * n)), both = [day, addDays(day, 7)];
+        const pick = (list, say) => ask(say, list.map((d) => ({ value: d, label: nice(d) })));
+        if (o.week && has(both[1])) day = has(day) || o.verb === 'add' ? pick(both, `Which ${weekdayOfIso(day)}?`) : both[1];
+        else if (!which(day, o.time)) {
+          const next = later.find((d) => which(d, o.time)) || (o.time && !has(day) && later.find(has));
+          if (next && o.verb === 'add') day = has(day) ? day : pick([day, next], `Which ${weekdayOfIso(day)}?`);
+          else if (next) day = has(day) ? pick([next], `There’s no ${show(o.time)} on ${nice(day)}. Did you mean this one?`) : next;
+        }
+      }
       if (!o.time) {
         const list = slots.filter((s) => day && isoDay(s.starts_at) === day && (o.verb === 'open' || !s.closed));
         if (!day) { missed.push('Which session? Say the time too, like “3 pm is booked”.'); continue; }
@@ -172,7 +191,9 @@ export async function hear(text, picks = []) {
       const [s] = found;
       if (o.verb === 'move') {
         if (!o.to || !(o.to.day || o.to.time || o.to.place)) { missed.push(`Where should ${line(s).when} move to? Say it like “move Tuesday 3 pm to 4 pm”.`); continue; }
-        const date = o.to.day || isoDay(s.starts_at), was = clockTime(s.starts_at).slice(-2);
+        const from = isoDay(s.starts_at), hop = (weekday(o.to.day || from) + 6) % 7 - (weekday(from) + 6) % 7;
+        const same = addDays(from, hop); // "move Saturday 9 to Sunday" stays in that week
+        const date = o.to.day && o.to.named && same >= today ? same : o.to.day || from, was = clockTime(s.starts_at).slice(-2);
         const time = o.to.time ? clock24(o.to.time, o.to.time.half || (o.to.time.h === 12 ? 'pm' : o.to.day ? undefined : was)) : clock24({ ...o.time, half: was });
         const at = eastern(date, time);
         if (+at <= +now) { missed.push(`${nice(date)} at ${clockTime(at)} has already passed.`); continue; }

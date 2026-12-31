@@ -2,6 +2,7 @@
 //   /phones                      everything side by side
 //   /phones?phone=+1410…&name=…  one phone, full screen
 //   /phones?mail=ID              one email, full screen
+//   /phones?stage=/coach&offline a page that loses its signal after four seconds
 //   /phones?stage=/coach         any page at phone size, turned on its side and enlarged for pictures. Two or more stand side by side, and &trim leaves only the sessions on the home page
 import { $, esc, main, api, show, broken, phone } from './kit.js';
 
@@ -62,6 +63,7 @@ try {
         const css = document.createElement('style');
         css.textContent = `* { scrollbar-width: none; } [data-preview] { display: none; }${ask.has('trim') && /^\/([?#]|$)/.test(path) ? ' main > section:not(#private), main > div:not(#private), .footer, .tg, .hero, .strip { display: none !important; }' : ''}`; // phones don't show scrollbars
         f.contentDocument.head.append(css);
+        if (ask.has('offline')) setTimeout(() => { f.contentWindow.fetch = () => Promise.reject(new TypeError('offline')); f.contentWindow.dispatchEvent(new Event('offline')); f.contentDocument.body.classList.add('is-offline'); }, 4000); // no signal, once the page is up
       });
       $('.stage').append(f);
     });
