@@ -593,6 +593,8 @@ const richMail = (text) => `<div style="font-family:Helvetica,Arial,sans-serif;f
   return line.trim() ? `<div>${esc(line).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}">${u}</a>`)}</div>` : '<div><br></div>';
 }).join('')}</div>`;
 const plainMail = (text) => text.split(/\r?\n/).flatMap((line) => { const s = headOf(line); return s ? [line, dayLink(s.date)] : [line]; }).join('\n');
+// What's in the box now, as plain lines, so anything she types goes along
+const mailText = () => $('#m-body').innerText.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 async function copyMail(text) {
   const html = richMail(text), plain = plainMail(text);
   try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]); return true; } catch { /* an older browser: copy it off the page instead */ }
@@ -609,8 +611,8 @@ function drawEmail() {
   const l = letter(emailWeek);
   show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Email families</h1>
     ${weeks.length > 1 ? `<div class="places">${weeks.map((w) => `<button type="button" class="chip${w === emailWeek ? ' is-active' : ''}" data-week="${w}" aria-pressed="${w === emailWeek}">Week of ${md(w)}</button>`).join('')}</div>` : ''}
-    <div class="card"><div class="field"><label for="m-sub">Subject</label><input id="m-sub" maxlength="150" value="${esc(l.subject)}"></div><div class="field"><label for="m-body">Message</label><textarea id="m-body" class="letter" maxlength="6000">${esc(l.body)}</textarea></div>
-      <p class="muted">Each day turns into a link to that day on the site.</p><p class="say" data-mailsay role="status" hidden></p><button type="button" class="btn btn-red" data-copymail>1. Copy the email</button><button type="button" class="btn btn-ghost-dark" data-mail="new">2. Open a new email and paste</button></div>
+    <div class="card"><div class="field"><label for="m-sub">Subject</label><input id="m-sub" maxlength="150" value="${esc(l.subject)}"></div><div class="field"><span class="label" id="m-label">Message</span><div id="m-body" class="letter" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="m-label">${richMail(l.body)}</div></div>
+      <p class="muted">Each day is a link that opens that day on the site.</p><p class="say" data-mailsay role="status" hidden></p><button type="button" class="btn btn-red" data-copymail>1. Copy the email</button><button type="button" class="btn btn-ghost-dark" data-mail="new">2. Open a new email and paste</button></div>
     <div class="card"><p>Don’t want to paste? This one opens already written. The links show as web addresses.</p><button type="button" class="btn btn-line" data-mail="full">Open it already written</button></div>
     <div class="card card-gold"><p><strong>Put families in Bcc,</strong> so nobody sees anyone else’s address. This page never sees the addresses and sends nothing itself. You press Send.</p></div>`);
   window.scrollTo(0, 0);
@@ -673,8 +675,8 @@ document.addEventListener('click', async (e) => {
     const keep = plan;
     if (await press(b, () => send(ops), 'Posting…')) { store.set(TYPED, ''); view = 'list'; draw(); window.scrollTo(0, 0); } else if (week && view === 'paste') { plan = keep; }
   } else if (d.week) { emailWeek = d.week; drawEmail(); }
-  else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}${d.mail === 'full' ? `&body=${encodeURIComponent(plainMail($('#m-body').value).replace(/\n/g, '\r\n'))}` : ''}`;
-  else if (d.copymail !== undefined) { const ok = await copyMail($('#m-body').value), say = $('[data-mailsay]'); say.hidden = false; say.textContent = ok ? 'Copied. Now open a new email, click in the message, and paste.' : 'That didn’t copy. Use “Open it already written” below.'; b.textContent = ok ? '1. Copied' : '1. Copy the email'; const go = $('[data-mail=new]'); if (ok) { b.classList.replace('btn-red', 'btn-ghost-dark'); go.classList.replace('btn-ghost-dark', 'btn-red'); } }
+  else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}${d.mail === 'full' ? `&body=${encodeURIComponent(plainMail(mailText()).replace(/\n/g, '\r\n'))}` : ''}`;
+  else if (d.copymail !== undefined) { const ok = await copyMail(mailText()), say = $('[data-mailsay]'); say.hidden = false; say.textContent = ok ? 'Copied. Now open a new email, click in the message, and paste.' : 'That didn’t copy. Use “Open it already written” below.'; b.textContent = ok ? '1. Copied' : '1. Copy the email'; const go = $('[data-mail=new]'); if (ok) { b.classList.replace('btn-red', 'btn-ghost-dark'); go.classList.replace('btn-ghost-dark', 'btn-red'); } }
   else if (d.invite !== undefined) { try { const r = await press(b, () => api('coach', { action: 'invite' })); week = r.week; keepPlace(redraw); const f = $$('.fold-card').at(-1); f.open = true; $('[data-link]').hidden = false; $('[data-url]').textContent = r.link; } catch (x) { await trouble(x); } }
   else if (d.share !== undefined) { const link = $('[data-url]').textContent; if (navigator.share) navigator.share({ url: link }).catch(() => {}); else toast(await copy(link) ? 'Copied.' : 'Press and hold the link to copy it.'); }
   else if (d.copylink !== undefined) toast(await copy($('[data-url]').textContent) ? 'Copied.' : 'Press and hold the link to copy it.');

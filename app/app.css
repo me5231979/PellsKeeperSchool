@@ -131,7 +131,10 @@ html:has(.app) { scroll-behavior: auto; }
 .fold-card[open] > summary::after { content: '−'; }
 .steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
 .back { justify-self: start; min-height: 44px; }
-.letter { min-height: 340px !important; }
+.letter { min-height: 340px; padding: 12px 14px; border: 1.5px solid #CDD1D8; border-radius: var(--radius-sm); background: #fff; color: var(--ink); overflow-wrap: anywhere; }
+.letter:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.letter > div { font-size: 1rem !important; line-height: 1.5; }
+.field .label { display: block; margin-bottom: 8px; font-weight: 600; font-size: .9375rem; }
 .link-box { padding: 12px; border: 1px dashed #A9AFBA; border-radius: 8px; font-size: .875rem; overflow-wrap: anywhere; }
 .toast-wide { display: flex; align-items: center; gap: 14px; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: auto; max-width: 608px; margin: 0 auto; transform: none; font-size: .9375rem; line-height: 1.35; }
 .toast-wide span { flex: 1; }
