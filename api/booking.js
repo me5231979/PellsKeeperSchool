@@ -1,6 +1,6 @@
 import { handle, json, body, readToken, token, Say, ipKey } from './_lib/http.js';
 import { lookUp, parentAct, answer, limit, bookingOn } from './_lib/core.js';
-import { look, giveBack } from './_lib/asks.js';
+import { look, giveBack, tooSoon } from './_lib/asks.js';
 import { flush, when, what, pretty } from './_lib/mail.js';
 import { googleLink } from './_lib/calendar.js';
 import { clock, byWhen, clockTime, dayAndDate } from './_lib/time.js';
@@ -10,6 +10,7 @@ import { clock, byWhen, clockTime, dayAndDate } from './_lib/time.js';
 const see = ({ s, b }, coach) => ({
   ask: !bookingOn() || undefined, // answered on this page, not by email
   status: s.closed && (b.status === 'declined' || !bookingOn()) ? 'off' : b.status, keeper: b.keeper, when: when(s), day: dayAndDate(s.starts_at), time: clockTime(s.starts_at), what: what(s), place: s.place, price: s.price,
+  fixed: (!bookingOn() && b.status === 'confirmed' && tooSoon(s)) || undefined, // too close to cancel here
   reason: b.reason, over: +s.starts_at <= +clock.now(),
   until: b.offer_until && byWhen(b.offer_until), check: b.proof === 'asked' && ['offered', 'passed'].includes(b.status),
   ...(coach ? { parent: b.parent, phone: pretty(b.phone), grade: b.grade, spots: s.spots } : b.status === 'confirmed' && !s.closed ? { google: googleLink(s, b), ics: `/api/calendar?t=${token('calendar', b.id)}` } : {}),

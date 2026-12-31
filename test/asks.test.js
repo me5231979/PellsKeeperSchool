@@ -110,6 +110,25 @@ test('the last spot, asked for by twelve families at once, goes to one', async (
   for (const bad of [{ keeper: 'www.x.com' }, { phone: '12' }, { grade: 'x' }, { parent: '' }, { website: 'x' }, { idem: 'x' }, { slot: 'nope' }]) await assert.rejects(family('Tuesday 1/5 4pm', bad), (e) => e.status >= 400 && e.status < 500, JSON.stringify(bad));
 });
 
+test('an approved spot can be cancelled on the site until 24 hours before, and a request any time', async () => {
+  await reset();
+  const yes = async (when, over) => { const f = await family(when, over), x = f.t.split('.')[0]; await apply([{ do: 'yes', person: x }], id()); return x; };
+  const st = async (x) => (await look(x)).b.status;
+  const far = await yes('Tuesday 1/5 4pm'), near = await yes('Tuesday 1/5 4pm', { keeper: 'Kit' });
+  assert.deepEqual([await st(far), await st(near)], ['confirmed', 'confirmed']);
+  assert.equal((await pub('2027-01-05', '4pm')).soon, undefined);
+  at('2027-01-04', '16:00'); await giveBack(far, fine); assert.equal(await st(far), 'cancelled', 'exactly a day before still works');
+  at('2027-01-04', '16:01');
+  assert.equal((await pub('2027-01-05', '4pm')).soon, true);
+  await assert.rejects(giveBack(near, fine), (e) => e.code === 'soon' && /text Laurie at \(908\) 338-7026/.test(e.message));
+  assert.equal(await st(near), 'confirmed', 'nothing changed');
+  // Not answered yet: it can go at the last minute
+  const asked = (await family('Tuesday 1/5 4pm', { keeper: 'Zoe' })).t.split('.')[0];
+  await giveBack(asked, fine); assert.equal(await st(asked), 'cancelled');
+  // Laurie still can, from her page
+  await go('Kit cancelled Tuesday 4pm'); assert.equal(await st(near), 'cancelled');
+});
+
 test('she adds and takes off by name, and sees it in full first', async () => {
   await reset();
   for (const [text, want, picks] of [
