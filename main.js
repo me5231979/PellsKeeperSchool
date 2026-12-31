@@ -82,7 +82,11 @@
     // "Troy Hill Park or Blandair Park" -> two map links; a place still to come stays plain text
     const placeHTML = (loc) => (/tbd|to come/i.test(loc) ? esc(loc) : loc.split(/\s+or\s+/i).map((p) =>
       `<a href="${mapUrl(`${p}, Howard County, MD`)}" target="_blank" rel="noopener">${esc(p)}<span class="sr-only"> (opens map)</span></a>`).join(' or '));
+    const PIN = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+    // More than one place in a day: every time says where it is, and the heading says to look
+    const split = (d) => new Set(d.sessions.map((s) => s.location || d.location)).size > 1;
     const row = (d, di, s, si) => {
+      const about = (s.about || '').replace(`This session is at ${s.location}.`, '').replace('Location to come for this one.', '').trim();
       const st = statusOf(s);
       const key = lvl(s);
       const name = s.label || LEVELS[key];
@@ -91,12 +95,13 @@
       if (s.late) action = s.booked ? '' : '<a class="btn btn-line" href="sms:+19083387026">Text Laurie</a>'; // too close to book online
       else if (s.booked && s.waitlist) action = `<button class="btn btn-line" type="button" data-req="${di}:${si}:w">Waitlist<span class="sr-only"> for ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
       else if (!s.booked) action = `<button class="btn btn-line btn-line-red" type="button" data-req="${di}:${si}">${pt.booking ? 'Book' : 'Request'}<span class="sr-only"> ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
-      return `<li class="pt-session${s.booked ? ' is-booked' : ''}${s.about ? ' is-special' : ''}" data-level="${key}">
+      return `<li class="pt-session${s.booked ? ' is-booked' : ''}${about ? ' is-special' : ''}" data-level="${key}">
         <p class="pt-time">${esc(s.time)}</p>
         <div class="pt-info">
           <p class="pt-name">${dot(key)}${esc(name)}${s.tag ? ` <span class="tag tag-gold">${esc(s.tag)}</span>` : ''}</p>
           ${meta ? `<p class="pt-meta">${esc(meta)}</p>` : ''}
-          ${s.about ? `<p class="pt-about">${esc(s.about)}</p>` : ''}
+          ${split(d) ? `<p class="pt-loc">${PIN}<span>${placeHTML(s.location || d.location)}</span></p>` : ''}
+          ${about ? `<p class="pt-about">${esc(about)}</p>` : ''}
         </div>
         <p class="pt-status"><span class="pill ${st.cls}">${st.text}</span></p>
         <div class="pt-action">${action}</div>
@@ -113,7 +118,7 @@
       <article class="pt-day" data-pt-day>
         <header>
           <h3>${esc(d.day)}${dateOf(d) ? ` <span class="pt-date">${md(dateOf(d))}</span>` : ''}</h3>
-${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg><span>${placeHTML(d.location)}</span></p>` : ''}
+${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place. Check each time.' : placeHTML(d.location)}</span></p>` : ''}
         </header>
         <div class="pt-body">
           <ul class="pt-list">${d.sessions.map((s, si) => row(d, di, s, si)).join('')}</ul>
