@@ -70,3 +70,8 @@ test('a day and time on one line, and short day names', () => {
   assert.deepEqual(short(readWeek('Tues 5pm Elementary room for 4\nThurs Troy Park\n4 open', '2027-01-04')), ['2027-01-05 17:00 yellow 4', '2027-01-07 16:00 all 5 @Troy Park']);
   assert.equal(readWeek('Tuesday 12/29 Troy Park\n4pm open', '2026-12-26').sessions[0].date, '2026-12-29');
 });
+
+test('a week said in one breath still splits into its days and times', () => {
+  const r = readWeek('Tuesday Troy Park 4 PM high school open 5 PM booked and Wednesday Covenant Park 4 PM elementary room for 3', '2026-12-31');
+  assert.deepEqual(r.sessions.map((s) => [s.date, s.time, s.level, s.spots, s.place]), [['2027-01-05', '16:00', 'black', 5, 'Troy Park'], ['2027-01-05', '17:00', 'all', 0, 'Troy Park'], ['2027-01-06', '16:00', 'yellow', 3, 'Covenant Park']]);
+});

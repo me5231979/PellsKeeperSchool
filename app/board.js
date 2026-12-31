@@ -151,13 +151,14 @@ function drawWeek() {
 // ---------- The email to families, sent from Laurie's own mail ----------
 const mondayOf = (iso) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 const md = (iso) => `${+iso.slice(5, 7)}/${+iso.slice(8)}`;
+const GRADES = { 'Yellow group': 'grades 3 to 5', 'Red group': 'grades 6 to 8', 'Black group': 'grades 9 to 12' };
 function letter(monday) {
   const list = week.slots.filter((s) => !s.closed && mondayOf(s.date) === monday);
   const days = [...Map.groupBy(list, (s) => s.date).values()];
   const subject = `Pells sessions, ${md(list[0].date)}${list.at(-1).date === list[0].date ? '' : ` to ${md(list.at(-1).date)}`}`;
   const lines = days.flatMap((d) => {
     const places = [...new Set(d.map((s) => s.place || 'place to come'))];
-    return ['', `${d[0].day}${places.length === 1 ? `, ${places[0]}` : ''}`, ...d.map((s) => `${s.time} ${s.what}: ${s.state}${places.length > 1 ? `, ${s.place || 'place to come'}` : ''}${s.price ? `, ${s.price}` : ''}`)];
+    return ['', `${d[0].day}${places.length === 1 ? `, ${places[0]}` : ''}`, ...d.map((s) => `${s.time} ${s.what}${GRADES[s.what] ? ` (${GRADES[s.what]})` : ''}: ${s.state}${places.length > 1 ? `, ${s.place || 'place to come'}` : ''}${s.price ? `, ${s.price}` : ''}`)];
   });
   return { subject, body: ['Hi keepers and families,', '', 'Here are this week’s times:', ...lines, '', 'See what’s still open and ask for a spot:', `${week.site}/#private`, '', 'Laurie'].join('\n') };
 }
@@ -200,7 +201,7 @@ document.addEventListener('click', async (e) => {
     const keep = plan;
     if (await press(b, () => send(ops), 'Posting…')) { store.set(TYPED, ''); view = 'list'; draw(); window.scrollTo(0, 0); } else if (week && view === 'week') { plan = keep; }
   } else if (d.week) { emailWeek = d.week; drawEmail(); }
-  else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}&body=${encodeURIComponent($('#m-body').value)}`;
+  else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}&body=${encodeURIComponent($('#m-body').value.replace(/\r?\n/g, '\r\n'))}`;
   else if (d.copymail !== undefined) toast(await copy($('#m-body').value) ? 'Copied. Paste it into a new email.' : 'That didn’t copy. Press and hold the message to copy it.');
   else if (d.invite !== undefined) { try { const r = await press(b, () => api('coach', { action: 'invite' })); week = r.week; keepPlace(draw); const f = $$('.fold-card').at(-1); f.open = true; $('[data-link]').hidden = false; $('[data-url]').textContent = r.link; } catch (x) { await trouble(x); } }
   else if (d.share !== undefined) { const link = $('[data-url]').textContent; if (navigator.share) navigator.share({ url: link }).catch(() => {}); else toast(await copy(link) ? 'Copied.' : 'Press and hold the link to copy it.'); }

@@ -53,11 +53,20 @@ export function levelFrom(s) {
   return 'all';
 }
 
+// Said in one breath, with no new lines: "Tuesday Troy Park 4 PM high school open 5 PM booked"
+const AT = /\b\d{1,2}(?::[0-5]\d)?\s*(?:am|pm|a\.m\.|p\.m\.)(?![a-z])/gi;
+function unroll(l) {
+  const n = (l.match(AT) || []).length;
+  if (/\d\s*(am|pm|a\.m\.|p\.m\.)?\s*(-|–|to|until)\s*\d{1,2}(:\d\d)?\s*(am|pm|a\.m\.|p\.m\.)/i.test(l) || !(n > 1 || (n === 1 && /^(sun|mon|tue|wed|thu|fri|sat|today|tomorrow)/i.test(l)))) return [l];
+  return l.replace(AT, '\n$&').replace(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)day\b/gi, '\n$&').split('\n').map((x) => x.replace(/^[\s,.;:-]+|[\s,;:-]+$|\b(and|at|then)\s*$/gi, '').trim()).filter(Boolean);
+}
+
 export function readWeek(text, today, openSpots = 5) {
   const sessions = [];
   const skipped = [];
   let day = null, last = null, places = [];
   const lines = String(text).replace(/\r/g, '').replace(/[*_•]+/g, ' ').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
+    .flatMap(unroll)
     // "Tuesday 5pm Elementary room for 4" on one line is a heading and a session
     .flatMap((l) => { const m = l.match(/^((?:sun|mon|tue|wed|thu|fri|sat)[a-z]*|today|tomorrow)[\s,:-]+(?:at\s+)?(\d{1,2}(?::[0-5]\d)?\s*(?:am|pm)\b.*|\d{1,2}(?::[0-5]\d)?\s+(?:open|hs|high|middle|elem\w*|booked|room)\b.*)$/i); return m && !RANGE.test(m[2]) ? [m[1], m[2]] : [l]; });
   for (const line of lines) {

@@ -73,7 +73,7 @@ export const apply = (list, id) => tx(async (sql) => {
     now.set(s.id, await save(sql, s, over));
   }
   const pairs = [...now].map(([k, s]) => [before.get(k), s]);
-  const what = pairs.length > 3 ? `${pairs.length} sessions changed` : pairs.map(tell).join('. ');
+  const what = pairs.length > 3 ? `${pairs.length} sessions ${ops.every((o) => o.do === 'add') ? 'added' : 'changed'}` : pairs.map(tell).join('. ');
   await sql('insert into changes (id, at, what, before, after) values ($1,$2,$3,$4,$5)', [id, clock.now(), what, JSON.stringify(pairs.map((p) => p[0])), JSON.stringify(pairs.map((p) => p[1]))]);
   return { id, what };
 });
