@@ -649,12 +649,21 @@
         </button>
       </div>
       <div class="sheet-fields" data-h-fields>
-        <div class="field-row">
+        <fieldset class="kinds" data-h-kinds hidden>
+          <legend>Has your keeper trained with Laurie before?</legend>
+          <label><input type="radio" name="kind" value="returning"><span>Returning</span></label>
+          <label><input type="radio" name="kind" value="new"><span>New</span></label>
+        </fieldset>
+        <div class="field-row" data-h-for="returning new full">
           <div class="field">
             <label for="h-keeper">Keeper’s first name</label>
             <input id="h-keeper" name="keeper" maxlength="60" autocomplete="off" required>
           </div>
-          <div class="field">
+          <div class="field" data-h-for="new">
+            <label for="h-age">Age</label>
+            <input id="h-age" name="age" type="text" inputmode="numeric" maxlength="2" autocomplete="off">
+          </div>
+          <div class="field" data-h-for="full">
             <label for="h-grade">Grade</label>
             <select id="h-grade" name="grade" required>
               <option value="">Choose</option>
@@ -675,7 +684,17 @@
             </select>
           </div>
         </div>
-        <div class="field">
+        <div class="field" data-h-for="new">
+          <label for="h-played">Time playing in goal</label>
+          <select id="h-played" name="experience">
+            <option value="">Choose</option>
+            <option value="new">Just starting</option>
+            <option value="under1">Less than a year</option>
+            <option value="1to3">1 to 3 years</option>
+            <option value="over3">More than 3 years</option>
+          </select>
+        </div>
+        <div class="field" data-h-for="new full">
           <label for="h-parent">Your name</label>
           <input id="h-parent" name="parent" maxlength="60" autocomplete="name" required>
         </div>
@@ -683,16 +702,16 @@
           <label for="h-email">Email <span class="opt">(your confirmation goes here)</span></label>
           <input id="h-email" name="email" type="email" maxlength="254" autocomplete="email" inputmode="email" required>
         </div>
-        <div class="field">
-          <label for="h-phone">Cell phone</label>
+        <div class="field" data-h-for="returning new full">
+          <label for="h-phone">Your cell phone</label>
           <input id="h-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" inputmode="tel" required>
         </div>
         <label class="tick" data-h-full><input type="checkbox" name="texts"><span>Text me about my bookings too. Message and data rates may apply. How often depends on what you book. Reply STOP to end, HELP for help.</span></label>
         <label class="tick" data-h-full><input type="checkbox" name="weekly"><span>Email me the open times every Sunday.</span></label>
         <div class="trap" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
         <p class="error" data-h-error role="alert" hidden></p>
-        <button class="btn btn-red btn-block" type="submit" data-h-send>Hold my spot</button>
-        <p class="sheet-note">No payment now. Laurie uses these details only for your booking, and they’re deleted 30 days after the session. <a href="/privacy">Privacy</a><span data-h-full> · <a href="/privacy#terms">Text terms</a></span></p>
+        <button class="btn btn-red btn-block" type="submit" data-h-send data-h-for="returning new full">Hold my spot</button>
+        <p class="sheet-note" data-h-for="returning new full">No payment now. Laurie uses these details only to plan training. Booking details are deleted 30 days after the session. <a href="/privacy">Privacy</a><span data-h-full> · <a href="/privacy#terms">Text terms</a></span></p>
       </div>
       <div class="sheet-done" data-h-done tabindex="-1" hidden>
         <p class="done-line" data-h-done-line></p>

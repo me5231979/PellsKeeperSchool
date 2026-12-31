@@ -5,6 +5,7 @@ import { hear, weekPlan } from './_lib/hear.js';
 import * as core from './_lib/core.js';
 import { publicKey, keep, isOn, alert } from './_lib/push.js';
 import { forget } from './_lib/asks.js';
+import { readPlayers, addPlayers, changePlayer, setAuto } from './_lib/players.js';
 import { q, tx } from './_lib/db.js';
 import { write, flush } from './_lib/mail.js';
 import { readWeek } from './_lib/read-week.js';
@@ -49,6 +50,16 @@ export const POST = handle(async (request) => {
     await keep(me.h, d.sub);
     const sent = d.quiet === true ? null : await alert({ title: 'Alerts are on', body: 'This is how a new request will look.', url: '/coach', tag: 'hello' }, { device: me.h });
     return json({ ok: true, sent, week: await view(me) });
+  }
+  if (['players', 'player', 'auto', 'seen'].includes(d.action)) {
+    if (core.bookingOn()) throw new Say(409, 'on', 'Online booking is on now. Reload this page.');
+    if (d.action === 'players' && d.check === true) return json(readPlayers(d.text));
+    let added;
+    if (d.action === 'players') added = await addPlayers(d.text);
+    else if (d.action === 'player') await changePlayer(d);
+    else if (d.action === 'auto') await setAuto(d.on);
+    else await q('update bookings set seen_at=$2 where id=$1 and auto', [String(d.id ?? ''), clock.now()]);
+    return json({ ok: true, added, week: await view(me) });
   }
   if (['hear', 'week', 'do', 'undo'].includes(d.action)) {
     if (core.bookingOn()) throw new Say(409, 'on', 'Online booking is on now. Reload this page.');

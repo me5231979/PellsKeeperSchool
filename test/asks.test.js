@@ -100,7 +100,7 @@ test('the last spot, asked for by twelve families at once, goes to one', async (
   // The same press twice is one request, and asking again never says a keeper is already in
   const idem = id(), one = await family('Tuesday 1/5 4pm', { idem }), two = await family('Tuesday 1/5 4pm', { idem }), three = await family('Tuesday 1/5 4pm');
   assert.equal(one.t, two.t);
-  assert.deepEqual(three, { status: 'held', t: null });
+  assert.deepEqual([three.status, (await look(three.t.split('.')[0])).b.status], ['held', 'held'], 'it looks like any other request');
   assert.equal(await sees('Tuesday 1/5 4pm'), '1 spot left: Maya held');
   // The parent gives it back, and her phone hears
   await giveBack(one.t.split('.')[0], fine); await giveBack(one.t.split('.')[0], fine);

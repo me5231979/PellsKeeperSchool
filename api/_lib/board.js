@@ -3,6 +3,7 @@
 import { q, tx } from './db.js';
 import { Say, newId } from './http.js';
 import { clock, HOUR, eastern, isoDay, clockTime, dayAndDate } from './time.js';
+import { roster, isAuto, enlist } from './players.js';
 import { checkPlace, checkName, checkPhone, activeIn, ACTIVE, GRADES } from './core.js';
 
 const LEVELS = { yellow: 'Yellow group', red: 'Red group', black: 'Black group', all: 'All levels' };
@@ -16,11 +17,12 @@ export const state = (s) => (s.closed ? 'Off the site' : s.spots === 0 ? (s.wait
 export async function board() {
   const now = clock.now();
   const slots = (await q(`${LEFT} where s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at, s.id`, [now, new Date(+now + AHEAD)])).map((s) => left(s));
-  const people = await q("select id, slot_id, status, keeper, grade, parent, phone, added_by, created_at from bookings where slot_id = any($1) and status in ('held','confirmed','waiting') order by seq", [slots.map((s) => s.id)]);
+  const people = await q("select id, slot_id, status, keeper, grade, parent, phone, added_by, created_at, kind, age, experience, listed, auto, seen_at from bookings where slot_id = any($1) and status in ('held','confirmed','waiting') order by seq", [slots.map((s) => s.id)]);
   const changes = await q('select id, at, what, undone_at from changes where at > $1 order by seq desc limit 12', [new Date(+now - 7 * 24 * HOUR)]);
   return {
-    booking: false, now, today: isoDay(now), slots: slots.map((s) => ({ ...plain(s), people: people.filter((b) => b.slot_id === s.id).map((b) => ({ id: b.id, status: b.status, keeper: b.keeper, grade: b.grade, parent: b.parent, phone: b.phone, by: b.added_by, at: b.created_at })) })),
+    booking: false, now, today: isoDay(now), slots: slots.map((s) => ({ ...plain(s), people: people.filter((b) => b.slot_id === s.id).map((b) => ({ id: b.id, status: b.status, keeper: b.keeper, grade: b.grade, parent: b.parent, phone: b.phone, by: b.added_by, at: b.created_at, kind: b.kind, age: b.age, experience: b.experience, listed: b.listed, auto: b.auto && !b.seen_at })) })),
     changes: changes.map((c) => ({ id: c.id, at: c.at, what: c.what, undone: !!c.undone_at })),
+    auto: await isAuto(), players: await roster(),
     places: (await q('select place from slots where place is not null group by place order by count(*) desc limit 5')).map((r) => r.place),
   };
 }
@@ -59,6 +61,7 @@ export const apply = (list, id) => tx(async (sql) => {
     if (PEOPLE.includes(d?.do)) {
       const r = await person(sql, d, reach);
       now.set(r.s.id, await save(sql, r.s, r.over || {}));
+      if (r.to) now.set(r.to.id, await save(sql, r.to, {}));
       people.push(r.move); tales.push(r.tale);
       continue;
     }
@@ -94,7 +97,7 @@ export const apply = (list, id) => tx(async (sql) => {
 });
 
 // ---------- Who's in ----------
-const PEOPLE = ['join', 'yes', 'no', 'leave', 'give'];
+const PEOPLE = ['join', 'yes', 'no', 'leave', 'give', 'move'];
 const GONE = () => new Say(409, 'stale', 'That has already been answered or changed. Here’s how it looks now.');
 async function person(sql, d, reach) {
   const at = clock.now();
@@ -113,13 +116,24 @@ async function person(sql, d, reach) {
   if (!b0) throw GONE();
   const s = await reach(b0.slot_id);
   const [b] = await sql('select * from bookings where id=$1', [d.person]);
-  if (!b || !{ yes: ['held'], no: ['held'], give: ['waiting'], leave: ['held', 'confirmed', 'waiting'] }[d.do].includes(b.status)) throw GONE();
+  if (!b || !{ yes: ['held'], move: ['confirmed'], no: b?.auto ? ['held', 'confirmed'] : ['held'], give: ['waiting'], leave: ['held', 'confirmed', 'waiting'] }[d.do].includes(b.status)) throw GONE();
+  if (d.do === 'move') {
+    const to = await reach(d.slot);
+    if (to.id === s.id) throw GONE();
+    if (to.closed) throw new Say(409, 'late', `${name(to)} is off the site. Put it back first.`);
+    if ((await sql("select 1 from bookings where slot_id=$1 and lower(keeper)=lower($2) and status in ('held','confirmed','waiting','offered')", [to.id, b.keeper])).length) throw new Say(409, 'twice', `${b.keeper} is already in ${name(to)}.`);
+    if (to.spots - await activeIn(sql, to.id) <= 0) throw new Say(409, 'full', `${name(to)} is full. Nothing was changed.`);
+    await sql('update bookings set slot_id=$2, seen_at=$3, changed_at=$3 where id=$1', [b.id, to.id, at]);
+    return { s, to, move: { id: b.id, was: b.status, now: b.status, from: s.id, to: to.id }, tale: `${b.keeper} moved to ${name(to)}` };
+  }
   const active = await activeIn(sql, s.id), over = {};
   if (d.do === 'give' && s.spots - active <= 0) throw new Say(409, 'full', `${name(s)} is full again. Nothing was changed.`);
   if (d.do === 'yes' && d.fill === true) { over.spots = active; over.was = Math.max(0, s.spots - active) || s.was; } // that was the last one she'll take
   const status = { yes: 'confirmed', give: 'confirmed', no: 'declined', leave: 'cancelled' }[d.do];
   await sql('update bookings set status=$2, changed_at=$3 where id=$1', [b.id, status, at]);
-  return { s, over, move: { id: b.id, was: b.status, now: status }, tale: `${b.keeper} ${{ yes: 'is in for', give: 'got the spot,', no: 'can’t have', leave: b.status === 'waiting' ? 'is off the waitlist for' : 'is out of' }[d.do]} ${name(s)}` };
+  // Once she says yes to a family, that player is on her list for next time
+  const player = d.do === 'yes' && b.kind && !b.listed && b.phone ? await enlist(sql, { keeper: b.keeper, phone: b.phone, level: s.level }) : undefined;
+  return { s, over, move: { id: b.id, was: b.status, now: status, ...(player && { player }) }, tale: `${b.keeper} ${{ yes: 'is in for', give: 'got the spot,', no: 'can’t have', leave: b.status === 'waiting' ? 'is off the waitlist for' : 'is out of' }[d.do]} ${name(s)}${player ? ', and on your player list' : ''}` };
 }
 const eastTime = (d) => new Date(d).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' });
 const name = (s) => `${dayAndDate(new Date(s.starts_at))}, ${clockTime(new Date(s.starts_at))}`;
@@ -139,8 +153,9 @@ export const undo = (id) => tx(async (sql) => {
   if (c.undone_at) return c;
   await sql('select 1 from slots where id = any($1) order by id for update', [c.after.map((s) => s.id)]); // sessions first, like everything else
   for (const p of c.people || []) {
-    const done = p.was ? await sql('update bookings set status=$3, changed_at=$4 where id=$1 and status=$2 returning id', [p.id, p.now, p.was, clock.now()]) : await sql('delete from bookings where id=$1 and status=$2 returning id', [p.id, p.now]);
+    const done = p.was ? await sql('update bookings set status=$3, changed_at=$4, slot_id=coalesce($5, slot_id) where id=$1 and status=$2 and ($6::text is null or slot_id=$6) returning id', [p.id, p.now, p.was, clock.now(), p.from || null, p.to || null]) : await sql('delete from bookings where id=$1 and status=$2 returning id', [p.id, p.now]);
     if (!done.length) throw MOVED();
+    if (p.player) await sql('delete from players where id=$1', [p.player]);
   }
   for (let i = 0; i < c.after.length; i++) {
     const was = c.before[i], is = c.after[i];

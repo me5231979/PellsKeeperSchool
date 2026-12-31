@@ -32,8 +32,14 @@ function toast(text, { undo, bad } = {}) {
 const gradeOf = (g) => (g === 'College' ? 'college' : g === 'K' ? 'kindergarten' : g ? `grade ${g}` : '');
 const at = (s) => `${s.day}, ${s.time}`;
 const requests = () => week.slots.flatMap((s) => (s.closed ? [] : s.people.filter((p) => p.status === 'held').map((p) => ({ s, p }))));
+const GROUP = { yellow: 'Yellow group', red: 'Red group', black: 'Black group', none: 'no group yet' };
+const PLAYED = { new: 'just starting in goal', under1: 'under a year in goal', '1to3': '1 to 3 years in goal', over3: 'over 3 years in goal' };
+const sort = (p) => (p.listed ? `<p><strong>On your list,</strong> ${esc(GROUP[p.listed])}</p>` : p.kind === 'new' ? `<p><strong>New family.</strong> Age ${esc(p.age)}, ${esc(PLAYED[p.experience])}</p>` : p.kind === 'returning' ? '<p><strong>Says they’ve trained with you.</strong> That name and number aren’t on your list.</p>' : '');
+const booked = () => week.slots.flatMap((s) => (s.closed ? [] : s.people.filter((p) => p.auto && p.status === 'confirmed').map((p) => ({ s, p }))));
+const autoCard = ({ s, p }) => `<section class="card next" id="r-${esc(p.id)}"><p class="req-kind">Booked automatically</p><h2>${esc(p.keeper)}</h2><p class="req-when">${esc(at(s))}</p><p>${esc([s.what, s.place].filter(Boolean).join(', '))}</p>
+  <div class="stack"><button type="button" class="btn btn-dark" data-seen="${esc(p.id)}">OK</button></div><div class="row"><button type="button" class="btn btn-ghost-dark" data-shift="${esc(p.id)}">Move</button><button type="button" class="btn btn-ghost-dark" data-nope="${esc(p.id)}">Take out</button></div></section>`;
 const card = ({ s, p }) => `<section class="card req" id="r-${esc(p.id)}"><p class="req-kind">New request</p><h2>${esc(p.keeper)} <small>${esc(gradeOf(p.grade))}</small></h2>
-  <p class="req-when">${esc(at(s))}</p><p>${esc([s.what, s.place].filter(Boolean).join(', '))}</p><p class="muted">From ${esc(p.parent || 'a family')}${p.phone ? `, <a href="tel:${esc(p.phone)}">${esc(phone(p.phone))}</a>` : ''}</p>
+  ${sort(p)}<p class="req-when">${esc(at(s))}</p><p>${esc([s.what, s.place].filter(Boolean).join(', '))}</p><p class="muted">From ${esc(p.parent || 'a family')}${p.phone ? `, <a href="tel:${esc(p.phone)}">${esc(phone(p.phone))}</a>` : ''}</p>
   <div class="row"><button type="button" class="btn btn-red" data-ok="${esc(p.id)}">Approve</button><button type="button" class="btn btn-ghost-dark" data-nope="${esc(p.id)}">Decline</button></div>
   ${s.spots > 0 && !s.counted ? `<button type="button" class="link" data-ok="${esc(p.id)}" data-fill>Approve, and that fills it</button>` : ''}</section>`;
 const whoLine = (s) => {
@@ -54,7 +60,8 @@ function afterThat(ops, old) {
     const h = o.person && was(o.person), s = h ? now(h.s) : week.slots.find((x) => x.id === o.slot);
     if (o.do === 'yes') { title ||= `${h.p.keeper} is in`; texts.push(textTo(h.p, `${h.p.keeper} is in for ${at(s)}${where(s)}. See you there!`)); }
     else if (o.do === 'give') { title ||= `${h.p.keeper} got the spot`; texts.push(textTo(h.p, `a spot opened up and ${h.p.keeper} is in for ${at(s)}${where(s)}. See you there!`)); }
-    else if (o.do === 'no') { title ||= `Declined. The spot is open again`; texts.push(textTo(h.p, `I can’t fit ${h.p.keeper} in on ${at(s)}. Here’s what’s still open: ${site}`)); }
+    else if (o.do === 'move') { const to = week.slots.find((x) => x.id === o.slot); title ||= `${h.p.keeper} is moved`; texts.push(textTo(h.p, `${h.p.keeper} is now in ${at(to)}${where(to)}. See you there!`)); }
+    else if (o.do === 'no') { title ||= h.p.auto ? `${h.p.keeper} is out. The spot is open again` : 'Declined. The spot is open again'; texts.push(textTo(h.p, `I can’t fit ${h.p.keeper} in on ${at(s)}. Here’s what’s still open: ${site}`)); }
     else if (o.do === 'leave' && h.p.status !== 'waiting') { title ||= `${h.p.keeper} is out. The spot is open`; opened = s; }
     else if (o.do === 'off' || o.do === 'edit') {
       const b = old.slots.find((x) => x.id === o.slot), moved = s && b && (b.at !== s.at || b.place !== s.place);
@@ -91,7 +98,7 @@ async function subscribe(quietly) {
   sub ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   const r = await api('coach', { action: 'alerts', sub: sub.toJSON(), quiet: quietly });
   week = r.week;
-  if (quietly) { if (quiet()) keepPlace(draw); } else { keepPlace(draw); toast(r.sent ? 'Alerts are on. One should pop up now.' : 'Alerts are on, but the first one didn’t go out. Try “Send me a test” below.', { bad: !r.sent }); }
+  if (quietly) { if (quiet()) keepPlace(draw); } else { keepPlace(redraw); toast(r.sent ? 'Alerts are on. One should pop up now.' : 'Alerts are on, but the first one didn’t go out. Try “Send me a test” below.', { bad: !r.sent }); }
 }
 const bell = () => {
   if (!week.alerts) return '';
@@ -129,16 +136,38 @@ function draw() {
   const reqs = requests();
   if (navigator.setAppBadge) (reqs.length ? navigator.setAppBadge(reqs.length) : navigator.clearAppBadge()).catch(() => {});
   show(`<h1>My week</h1>
-    ${bell()}${nextCard()}${reqs.map(card).join('')}
+    ${bell()}${nextCard()}${reqs.map(card).join('')}${booked().map(autoCard).join('')}
     <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
       ${heard ? '' : `<button class="btn ${reqs.length || next || bell() ? 'btn-dark' : 'btn-red'}" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>`}${heardCard()}</form>
     ${days.length ? `<p class="hint">Or tap a time when it’s booked. Tap again to open it.</p>${days.map(day).join('')}` : '<div class="card"><p><strong>No times are on the site right now.</strong> Families see “Ask for this week’s times”. Put up your week below.</p></div>'}
-    <div class="stack"><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a></div>
+    <div class="stack"><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a><button type="button" class="btn btn-ghost-dark" data-go="settings">Settings</button></div>
     ${week.changes.length ? `<details class="card fold-card"><summary><strong>What changed</strong></summary><ul class="log">${week.changes.map((c) => `<li><div>${esc(c.what)}<small>${esc(clock(c.at))}${c.undone ? ', undone' : ''}</small></div>${c.undone ? '' : `<button class="btn btn-line" type="button" data-undo="${esc(c.id)}">Undo</button>`}</li>`).join('')}</ul></details>` : ''}
-    ${week.alerts?.on ? '<button type="button" class="link" data-ring>Send me a test alert</button>' : ''}
+    `);
+}
+
+// ---------- Settings: the players she knows, and whether they need her yes ----------
+let found = null, pasted = '';
+function drawSettings() {
+  const n = week.players.length;
+  show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Settings</h1>
+    <section class="card"><h2>Approve my players for me</h2><p>When a player on your list asks for an open spot in their own group, they’re in. You still get an alert, and you can change it. Everyone else waits for you.</p>
+      <button type="button" class="switch" role="switch" aria-checked="${week.auto}" data-auto><span class="switch-dot"></span><span>${week.auto ? 'On' : 'Off'}</span></button>${week.auto && !n ? '<p class="muted">Nobody is on your list yet, so everyone still waits for you.</p>' : ''}</section>
+    <section class="card"><h2>My players${n ? ` (${n})` : ''}</h2>
+      ${found ? `${found.players.length ? `<p><strong>Add these?</strong></p><ul class="lines">${found.players.map((p) => `<li><strong>${esc(p.keeper)}</strong> <span class="muted">${esc(phone(p.phone))}</span><span class="from-to"><b>${esc(p.level ? GROUP[p.level] : 'No group, so always waits for you')}</b></span></li>`).join('')}</ul>` : ''}
+        ${found.skipped.length ? `<div class="say say-bad"><p>I need a name and a phone number in these:</p>${found.skipped.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}
+        <div class="row">${found.players.length ? `<button type="button" class="btn btn-red" data-addthem>Add ${found.players.length === 1 ? 'player' : `all ${found.players.length}`}</button>` : ''}<button type="button" class="btn btn-ghost-dark" data-fixthem>Fix it</button></div>`
+      : `<form data-players><div class="field"><label for="players">Add players, one on each line</label><textarea id="players" rows="4" maxlength="29000" autocomplete="off" placeholder="Emma Smith, Yellow, 410-555-0123\nLeo Park, Red, 410-555-0177">${esc(pasted)}</textarea></div><button class="btn btn-dark" type="submit">Check it</button><p class="muted">Name, group, parent’s cell.</p></form>`}
+      ${n ? `<div class="roster">${week.players.map((p) => `<div class="who"><div><strong>${esc(p.keeper)}</strong><small>${esc(phone(p.phone))}</small></div><div class="who-do"><select aria-label="${esc(`${p.keeper}’s group`)}" data-group="${esc(p.id)}">${[['', 'No group'], ['yellow', 'Yellow'], ['red', 'Red'], ['black', 'Black']].map(([v, t]) => `<option value="${v}"${(p.level || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn btn-line" type="button" data-strike="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>` : ''}</section>
+    ${week.alerts?.on ? '<button type="button" class="btn btn-ghost-dark" data-ring>Send me a test alert</button>' : ''}
     ${phones()}`);
 }
-const redraw = () => (view === 'week' ? drawWeek() : view === 'email' ? drawEmail() : draw());
+const setting = async (from, body, words) => { try { const r = await press(from, () => api('coach', body)); if (!r) return false; week = r.week; keepPlace(redraw); if (words) toast(words); return true; } catch (x) { await trouble(x); return false; } };
+// Move a player to another session that has room
+function shift(id) {
+  const s = week.slots.find((x) => x.people.some((p) => p.id === id)), p = s.people.find((x) => x.id === id), open = week.slots.filter((x) => !x.closed && x.spots > 0 && x.id !== s.id);
+  sheet(`<p class="muted">${esc(at(s))}</p><h2>Move ${esc(p.keeper)} to</h2>${open.length ? `<div class="stack">${open.map((x) => `<button type="button" class="btn btn-ghost-dark" data-to="${esc(x.id)}">${esc(at(x))}, ${esc(x.what)}</button>`).join('')}</div>` : '<p>Nothing else is open right now.</p>'}`, { ...s, mover: id });
+}
+const redraw = () => (view === 'settings' ? drawSettings() : view === 'week' ? drawWeek() : view === 'email' ? drawEmail() : draw());
 const keepPlace = (work) => { const y = window.scrollY; work(); window.scrollTo(0, y); };
 
 // ---------- Sending a change ----------
@@ -204,6 +233,7 @@ function sheet(html, s) {
     if (b.dataset.set !== undefined) return go([set(s, +b.dataset.set, true)]);
     if (b.dataset.names !== undefined) { shut(); more(s.id); $('#e-name')?.focus(); return undefined; }
     if (b.dataset.leave) return go([{ do: 'leave', person: b.dataset.leave }]);
+    if (b.dataset.to) return go([{ do: 'move', person: s.mover, slot: b.dataset.to }]);
     if (b.dataset.take) return go([{ do: 'give', person: b.dataset.take }]);
     if (b.dataset.join) {
       const keeper = $('#e-name', d).value.trim(), tel = $('#e-tel', d).value.trim(), err = $('[data-joinerr]', d);
@@ -285,11 +315,17 @@ document.addEventListener('click', async (e) => {
   else if (d.ok) await press(b, () => send([{ do: 'yes', person: d.ok, ...(d.fill !== undefined && { fill: true }) }]));
   else if (d.nope) await press(b, () => send([{ do: 'no', person: d.nope }]));
   else if (d.give) await press(b, () => send([{ do: 'give', person: d.give }]));
+  else if (d.seen) await setting(b, { action: 'seen', id: d.seen });
+  else if (d.shift) shift(d.shift);
+  else if (d.auto !== undefined) { b.disabled = true; try { const r = await api('coach', { action: 'auto', on: !week.auto }); week = r.week; keepPlace(redraw); $('[data-auto]').focus(); toast(week.auto ? 'On. Your players are booked right away.' : 'Off. Every request waits for you.'); } catch (x) { b.disabled = false; await trouble(x); } }
+  else if (d.fixthem !== undefined) { found = null; keepPlace(redraw); $('#players').focus(); }
+  else if (d.addthem !== undefined) { const f = found, t = pasted; found = null; pasted = ''; if (!await setting(b, { action: 'players', text: t }, 'Added to your list.')) { found = f; pasted = t; keepPlace(redraw); } }
+  else if (d.strike) { if (b.dataset.sure) await setting(b, { action: 'player', id: d.strike, remove: true }, 'Removed.'); else { b.dataset.sure = '1'; b.textContent = 'Sure?'; } }
   else if (d.nextdone !== undefined) { next = null; keepPlace(draw); }
   else if (d.tap) await tap(d.tap, b);
   else if (d.more) more(d.more);
   else if (d.undo) { b.disabled = true; try { const r = await api('coach', { action: 'undo', id: d.undo }); week = r.week; next = null; keepPlace(redraw); toast('Undone. The site is back to how it was.'); } catch (x) { b.disabled = false; await trouble(x); } }
-  else if (d.go) { view = d.go; plan = null; heard = null; picks = []; redraw(); window.scrollTo(0, 0); }
+  else if (d.go) { view = d.go; found = null; plan = null; heard = null; picks = []; redraw(); window.scrollTo(0, 0); }
   else if (d.pick !== undefined) { picks.push(d.pick); await ask(b); }
   else if (d.never !== undefined) { heard = null; picks = []; keepPlace(draw); }
   else if (d.yes !== undefined) { const was = said; said = ''; if (!await press(b, () => send(heard.ops.map(({ line, ...o }) => o)), 'Changing it…')) { said = was; const t = $('#tell'); if (t && !t.value) t.value = was; } }
@@ -303,10 +339,10 @@ document.addEventListener('click', async (e) => {
   } else if (d.week) { emailWeek = d.week; drawEmail(); }
   else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}&body=${encodeURIComponent($('#m-body').value.replace(/\r?\n/g, '\r\n'))}`;
   else if (d.copymail !== undefined) toast(await copy($('#m-body').value) ? 'Copied. Paste it into a new email.' : 'That didn’t copy. Press and hold the message to copy it.');
-  else if (d.invite !== undefined) { try { const r = await press(b, () => api('coach', { action: 'invite' })); week = r.week; keepPlace(draw); const f = $$('.fold-card').at(-1); f.open = true; $('[data-link]').hidden = false; $('[data-url]').textContent = r.link; } catch (x) { await trouble(x); } }
+  else if (d.invite !== undefined) { try { const r = await press(b, () => api('coach', { action: 'invite' })); week = r.week; keepPlace(redraw); const f = $$('.fold-card').at(-1); f.open = true; $('[data-link]').hidden = false; $('[data-url]').textContent = r.link; } catch (x) { await trouble(x); } }
   else if (d.share !== undefined) { const link = $('[data-url]').textContent; if (navigator.share) navigator.share({ url: link }).catch(() => {}); else toast(await copy(link) ? 'Copied.' : 'Press and hold the link to copy it.'); }
   else if (d.copylink !== undefined) toast(await copy($('[data-url]').textContent) ? 'Copied.' : 'Press and hold the link to copy it.');
-  else if (d.switchoff) { if (b.dataset.sure) { try { const r = await api('coach', { action: 'switchoff', id: d.switchoff }); week = r.week; keepPlace(draw); toast('Switched off. That phone can’t change the site now.'); } catch (x) { await trouble(x); } } else { b.dataset.sure = '1'; b.textContent = 'Sure? Tap again'; } }
+  else if (d.switchoff) { if (b.dataset.sure) { try { const r = await api('coach', { action: 'switchoff', id: d.switchoff }); week = r.week; keepPlace(redraw); toast('Switched off. That phone can’t change the site now.'); } catch (x) { await trouble(x); } } else { b.dataset.sure = '1'; b.textContent = 'Sure? Tap again'; } }
 });
 async function ask(btn) {
   $('.toast')?.remove(); // the last change's Undo has nothing to do with this one
@@ -315,9 +351,16 @@ async function ask(btn) {
     if (heard.now) { const { ops } = heard; said = ''; heard = null; picks = []; await send(ops.map(({ line, ...o }) => o)); return; } // “approve” is the answer
     keepPlace(draw); $('[data-heard]')?.scrollIntoView({ block: 'nearest' }); } catch (x) { await trouble(x); }
 }
+main.addEventListener('change', (e) => { const id = e.target.dataset?.group; if (id) setting({ textContent: '' }, { action: 'player', id, level: e.target.value }, 'Group changed.'); });
 main.addEventListener('submit', async (e) => {
   if (!week || week.booking) return;
   const f = e.target, b = $('[type=submit]', f);
+  if (f.dataset.players !== undefined) {
+    e.preventDefault(); pasted = $('#players').value;
+    if (!pasted.trim()) { $('#players').focus(); return; }
+    try { found = await press(b, () => api('coach', { action: 'players', check: true, text: pasted })); if (!found.players.length && !found.skipped.length) found = null; keepPlace(redraw); } catch (x) { await trouble(x); }
+    return;
+  }
   if (f.dataset.tell !== undefined) { e.preventDefault(); said = $('#tell').value.trim(); picks = []; heard = null; if (!said) { $('#tell').focus(); return; } $('#tell').blur(); await ask(b); } else if (f.dataset.read !== undefined) {
     e.preventDefault();
     const text = $('#week').value; store.set(TYPED, text);
@@ -330,9 +373,9 @@ main.addEventListener('input', (e) => { if (e.target.id === 'tell') said = e.tar
 
 // ---------- Staying right ----------
 async function refresh() {
-  try { const w = await api('coach'), look = (x) => JSON.stringify([x?.slots, x?.changes, x?.alerts]), same = look(w) === look(week); week = w; if (w.booking) window.location.reload(); else if (!same) keepPlace(redraw); return true; } catch (e) { if (e.status === 401) signin(); return false; }
+  try { const w = await api('coach'), look = (x) => JSON.stringify([x?.slots, x?.changes, x?.alerts, x?.auto]), same = look(w) === look(week); week = w; if (w.booking) window.location.reload(); else if (!same) keepPlace(redraw); return true; } catch (e) { if (e.status === 401) signin(); return false; }
 }
-const showAsked = () => { const el = asked && document.getElementById(`r-${asked}`); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('is-new'); } else if (asked) toast('That request has been answered or taken back.'); asked = null; };
+const showAsked = () => { const el = asked && document.getElementById(`r-${asked}`); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('is-new'); } else if (asked) toast('That one has been answered or changed already.'); asked = null; };
 navigator.serviceWorker?.addEventListener('message', async (e) => { if (e.data?.open !== undefined) { asked = e.data.open; if (view !== 'list') view = 'list'; if (week) { await refresh(); showAsked(); } } else if (quiet()) refresh(); });
 setInterval(() => { if (!document.hidden && quiet()) refresh(); }, 30_000);
 const quiet = () => week && !week.booking && !sending && view === 'list' && !heard && !$('dialog[open], details[open]') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);

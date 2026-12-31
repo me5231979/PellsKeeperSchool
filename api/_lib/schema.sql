@@ -139,3 +139,24 @@ create table if not exists pushes (
   device text not null references devices (h) on delete cascade,
   made_at timestamptz not null, ok_at timestamptz
 );
+
+-- Laurie's own players: who counts as returning, and in which group. She keeps this list; only she and the owner see it
+create table if not exists players (
+  id text primary key,
+  keeper text not null, k text not null,  -- as she wrote it, and the plain form it's matched on
+  phone text not null,
+  level text check (level in ('yellow', 'red', 'black')), -- empty: always waits for her answer
+  made_at timestamptz not null,
+  unique (phone, k)
+);
+alter table settings add column if not exists auto boolean not null default false; -- off until she turns it on
+alter table bookings add column if not exists kind text;                -- what the family said: 'returning' or 'new'
+alter table bookings add column if not exists age int;
+alter table bookings add column if not exists experience text;
+alter table bookings add column if not exists listed text;              -- on her list when they asked: the group, or 'none' for no group yet
+alter table bookings add column if not exists auto boolean not null default false; -- booked without her pressing anything
+alter table bookings add column if not exists seen_at timestamptz;      -- she has looked at that one
+-- Asked again for a keeper who's already in. It answers like any other request, so the form tells nobody where a child is
+create table if not exists twins (
+  id text primary key, slot_id text not null references slots (id) on delete cascade, keeper text not null, status text not null
+);

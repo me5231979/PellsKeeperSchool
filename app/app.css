@@ -157,3 +157,12 @@ html:has(.app) { scroll-behavior: auto; }
 .tap-who { grid-column: 1 / -1; padding: 0 18px 12px; margin-top: -8px; font-size: .9375rem; line-height: 1.4; color: var(--ink); }
 .roster { display: grid; gap: 12px; }
 .who-do { display: flex; gap: 8px; }
+
+/* Settings */
+.switch { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; padding: 0; border: 0; background: none; font: 700 1.125rem/1 var(--font-body); color: var(--ink); cursor: pointer; }
+.switch-dot { position: relative; width: 60px; height: 34px; border-radius: 999px; background: #9AA1AD; transition: background-color .15s; }
+.switch-dot::after { content: ''; position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch[aria-checked="true"] .switch-dot { background: #1B7A3D; }
+.switch[aria-checked="true"] .switch-dot::after { transform: translateX(26px); }
+.who select { min-height: 44px; padding: 0 8px; border: 1.5px solid #CDD1D8; border-radius: var(--radius-sm); font: 600 .9375rem/1 var(--font-body); color: var(--ink); background: #fff; }
+.card > form { display: grid; gap: 12px; }

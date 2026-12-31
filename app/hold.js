@@ -4,15 +4,25 @@ window.PellsHold = (() => {
   const $ = (s) => dlg.querySelector(s);
   const form = $('form');
   const KEY = 'pks-booking'; // this phone remembers the family's details, so the next booking is two taps
-  const REMEMBER = ['parent', 'phone', 'email', 'keeper', 'grade'];
+  const REMEMBER = ['parent', 'phone', 'email', 'keeper', 'grade', 'age', 'experience'];
   const WORDS = {
     keeper: 'Enter your keeper’s first name.', grade: 'Choose a grade so Laurie can place your keeper.', parent: 'Enter your name so Laurie knows who’s asking.',
+    age: 'Enter your keeper’s age.', experience: 'Choose how long your keeper has played in goal.',
     email: 'Check the email address. That’s where the confirmation goes.', phone: 'Enter a phone number with area code, like 410-555-0123.',
   };
-  const OK = { email: (v) => /^\S+@\S+\.\S{2,}$/.test(v), phone: (v) => v.replace(/\D/g, '').length >= 10 };
+  const OK = { age: (v) => +v >= 4 && +v <= 25, email: (v) => /^\S+@\S+\.\S{2,}$/.test(v), phone: (v) => v.replace(/\D/g, '').length >= 10 };
   let now = null; // the session on the sheet, and the id that makes a second tap harmless
   let opener = null;
   let busy = false;
+  // Asking is short: a returning family gives a name and a number, a new one says a little more
+  const NEEDS = { returning: ['keeper', 'phone'], new: ['keeper', 'age', 'experience', 'parent', 'phone'], full: ['keeper', 'grade', 'parent', 'email', 'phone'], '': [] };
+  const kind = () => (now.ask ? form.elements.kind.value : 'full');
+  const fit = () => {
+    const k = kind();
+    $('[data-h-kinds]').hidden = !now.ask;
+    dlg.querySelectorAll('[data-h-for]').forEach((el) => { el.hidden = !el.dataset.hFor.split(' ').includes(k); });
+  };
+  form.addEventListener('change', (e) => { if (e.target.name === 'kind') { fit(); tell(''); const el = NEEDS[kind()].map((n) => form.elements[n]).find((x) => !x.value); if (el) el.focus({ preventScroll: true }); } });
 
   // The small version: the answer shows on the family's own page, so this phone remembers which ones are theirs
   const MINE = 'pks-asks';
@@ -68,13 +78,15 @@ window.PellsHold = (() => {
     $('[data-h-title]').textContent = now.title;
     $('[data-h-sub]').textContent = now.sub;
     dlg.querySelectorAll('[data-h-full]').forEach((el) => { el.hidden = !!now.ask; });
+    if (now.ask && !form.elements.kind.value && old.kind) form.elements.kind.value = old.kind;
+    fit();
     $('[data-h-see]').hidden = true;
     $('[data-h-fields]').hidden = false;
     $('[data-h-done]').hidden = true;
     tell('');
     label();
     if (!dlg.open) dlg.showModal();
-    (REMEMBER.filter((k) => !now.ask || k !== 'email').map((k) => form.elements[k]).find((el) => !el.value) ? form.elements.keeper : $('[data-h-send]')).focus({ preventScroll: true }); // a family we know still sees the day and time first
+    (!kind() ? form.elements.kind[0] : NEEDS[kind()].map((k) => form.elements[k]).find((el) => !el.value) ? form.elements.keeper : $('[data-h-send]')).focus({ preventScroll: true }); // a family we know still sees the day and time first
   };
   const close = () => { if (!busy) dlg.close(); };
   dlg.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
@@ -91,15 +103,16 @@ window.PellsHold = (() => {
     if (busy) return;
     const f = form.elements;
     const val = (k) => f[k].value.trim();
-    const bad = ['keeper', 'grade', 'parent', 'email', 'phone'].filter((k) => !now.ask || k !== 'email').find((k) => !val(k) || (OK[k] && !OK[k](val(k))));
+    if (!kind()) return;
+    const bad = NEEDS[kind()].find((k) => !val(k) || (OK[k] && !OK[k](val(k))));
     if (bad) { tell(WORDS[bad], bad); return; }
-    try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...Object.fromEntries(REMEMBER.map((k) => [k, val(k)])) })); } catch { /* storage off */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...Object.fromEntries(REMEMBER.map((k) => [k, val(k)])), ...(now.ask && { kind: kind() }) })); } catch { /* storage off */ }
     busy = true; tell(''); label();
     let status = 0, data = {};
     try {
       const r = await fetch('/api/hold', {
         method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20000),
-        body: JSON.stringify({ slot: now.id, idem: now.idem, waitlist: now.waitlist, keeper: val('keeper'), grade: val('grade'), parent: val('parent'), email: val('email'), phone: val('phone'), texts: f.texts.checked, weekly: f.weekly.checked, website: f.website.value }),
+        body: JSON.stringify({ slot: now.id, idem: now.idem, waitlist: now.waitlist, ...(now.ask ? { kind: kind(), age: val('age'), experience: val('experience') } : {}), keeper: val('keeper'), grade: val('grade'), parent: val('parent'), email: val('email'), phone: val('phone'), texts: f.texts.checked, weekly: f.weekly.checked, website: f.website.value }),
       });
       status = r.status;
       data = await r.json();
