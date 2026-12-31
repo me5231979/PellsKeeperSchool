@@ -151,14 +151,14 @@ function drawWeek() {
 // ---------- The email to families, sent from Laurie's own mail ----------
 const mondayOf = (iso) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 const md = (iso) => `${+iso.slice(5, 7)}/${+iso.slice(8)}`;
-const GRADES = { 'Yellow group': 'grades 3 to 5', 'Red group': 'grades 6 to 8', 'Black group': 'grades 9 to 12' };
+const GRADES = { 'Yellow group': 'Yellow (gr. 3 to 5)', 'Red group': 'Red (gr. 6 to 8)', 'Black group': 'Black (gr. 9 to 12)' };
 function letter(monday) {
   const list = week.slots.filter((s) => !s.closed && mondayOf(s.date) === monday);
   const days = [...Map.groupBy(list, (s) => s.date).values()];
   const subject = `Pells sessions, ${md(list[0].date)}${list.at(-1).date === list[0].date ? '' : ` to ${md(list.at(-1).date)}`}`;
   const lines = days.flatMap((d) => {
     const places = [...new Set(d.map((s) => s.place || 'place to come'))];
-    return ['', `${d[0].day}${places.length === 1 ? `, ${places[0]}` : ''}`, ...d.map((s) => `${s.time} ${s.what}${GRADES[s.what] ? ` (${GRADES[s.what]})` : ''}: ${s.state}${places.length > 1 ? `, ${s.place || 'place to come'}` : ''}${s.price ? `, ${s.price}` : ''}`)];
+    return ['', `${d[0].day}${places.length === 1 ? `, ${places[0]}` : ''}`, ...d.map((s) => `${s.time} ${GRADES[s.what] || s.what}: ${s.state}${places.length > 1 ? `, ${s.place || 'place to come'}` : ''}${s.price ? `, ${s.price}` : ''}`)];
   });
   return { subject, body: ['Hi keepers and families,', '', 'Here are this week’s times:', ...lines, '', 'See what’s still open and ask for a spot:', `${week.site}/#private`, '', 'Laurie'].join('\n') };
 }
