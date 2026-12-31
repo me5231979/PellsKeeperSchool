@@ -79,8 +79,8 @@
       if (s.spots) return { cls: s.spots <= 2 ? 'pill-few' : 'pill-open', text: `${s.spots} spots left` };
       return { cls: 'pill-open', text: 'Open' };
     };
-    // "Troy Hill Park or Blandair Park" -> two map links; anything with "TBD" stays plain text
-    const placeHTML = (loc) => (/tbd/i.test(loc) ? esc(loc) : loc.split(/\s+or\s+/i).map((p) =>
+    // "Troy Hill Park or Blandair Park" -> two map links; a place still to come stays plain text
+    const placeHTML = (loc) => (/tbd|to come/i.test(loc) ? esc(loc) : loc.split(/\s+or\s+/i).map((p) =>
       `<a href="${mapUrl(`${p}, Howard County, MD`)}" target="_blank" rel="noopener">${esc(p)}<span class="sr-only"> (opens map)</span></a>`).join(' or '));
     const row = (d, di, s, si) => {
       const st = statusOf(s);
@@ -249,18 +249,28 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       status.textContent = 'Opening your app with the request filled in.';
     }));
 
-    const load = async () => {
+    let last;
+    const load = async (quiet) => {
       try {
         const r = await fetch('/api/week', { signal: AbortSignal.timeout(6000) });
-        const week = r.ok && await r.json();
-        if (week && week.live) pt = { ...pt, ...week, weekOf: '' };
-      } catch { /* keep what we have */ }
+        const text = r.ok && await r.text();
+        if (quiet === true && (!text || text === last || busy())) return; // nothing new, or they're in the middle of something
+        const week = text && JSON.parse(text);
+        if (week && week.live) { last = text; pt = { ...pt, ...week, weekOf: '' }; }
+      } catch { if (quiet === true) return; /* keep what we have */ }
+      const at = ptGrid.contains(document.activeElement) && document.activeElement.dataset.req;
       draw();
+      if (at) $(`[data-req="${at}"]`, ptGrid)?.focus({ preventScroll: true });
       if (pt.ask) window.PellsHold.mine($('[data-pt-mine]'));
     };
     // Someone took or gave back a spot: bring the list up to date
     document.addEventListener('pells:changed', load);
+    const busy = () => !!document.querySelector('dialog[open]');
     document.addEventListener('visibilitychange', () => { if (!document.hidden && pt.live && !document.querySelector('dialog[open]')) load(); });
+    // Left open on a screen, the list keeps up with Laurie by itself. It rests after ten minutes with nobody touching the page
+    let touched = Date.now();
+    ['pointerdown', 'scroll', 'keydown'].forEach((e) => window.addEventListener(e, () => { touched = Date.now(); }, { passive: true }));
+    setInterval(() => { if (!document.hidden && pt.live && !busy() && Date.now() - touched < 600000) load(true); }, 30000);
     load().then(() => {
       // A button in the Sunday email lands here with the session it was for
       const want = new URLSearchParams(window.location.search).get('hold');
