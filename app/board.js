@@ -115,7 +115,7 @@ const row = (s, many) => `<li class="tap${s.closed ? ' is-off' : s.spots === 0 ?
   <button type="button" class="tap-more" data-more="${esc(s.id)}" aria-label="${esc(`Change ${s.day}, ${s.time}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>${whoLine(s)}</li>`;
 const day = (list) => {
   const places = [...new Set(list.filter((s) => !s.closed).map((s) => s.place || 'No place yet'))], early = +new Date(list[0].at) - PARENTS;
-  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}${early > Date.now() ? `<small>Parents see this day from ${esc(new Date(early).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))}</small>` : ''}</p><ul class="taps">${list.map((s) => row(s, places.length > 1)).join('')}</ul></section>`;
+  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}${early > Date.now() ? `<small>Parents see this day from ${esc(new Date(early).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))}</small>` : ''}</p><ul class="taps">${list.map((s) => row(s, places.length > 1)).join('')}</ul>${places.length ? `<button type="button" class="btn btn-line day-copy" data-copyday="${esc(list[0].date)}" aria-label="${esc(`Duplicate ${list[0].day}`)}">Duplicate this day</button>` : ''}</section>`;
 };
 const changeLine = (l) => `<li><strong>${esc(l.when)}</strong>${l.about ? ` <span class="muted">${esc(l.about)}</span>` : ''}<span class="from-to"><span>${esc(l.from)}</span> <span aria-hidden="true">→</span><span class="sr-only"> to </span> <b>${esc(l.to)}</b></span></li>`;
 const heardCard = () => {
@@ -274,6 +274,7 @@ function sheet(html, s) {
     if (b.dataset.delete !== undefined) return b.dataset.sure ? go([{ do: 'delete', slot: s.id, rev: s.rev }]) : sure(b, `Delete ${s.time} for good? Tap again`);
     if (b.dataset.off !== undefined) return go([{ do: 'off', slot: s.id, rev: s.rev }]);
     if (b.dataset.pencil !== undefined) { shut(); startDay(s.date); return undefined; }
+    if (b.dataset.docopy) { const to = $('#c-date', d).value; shut(); copyDay(b.dataset.docopy, to); return undefined; }
     if (b.dataset.keepday !== undefined) { shut(); await saveDay($('.day-save [type=submit]')); return undefined; }
     if (b.dataset.dropday !== undefined) { shut(); dropDay(); view = 'list'; draw(); window.scrollTo(0, 0); return undefined; }
     return undefined;
@@ -315,6 +316,41 @@ function unsavedDay() { // she closed the app, or it was updated, before she pre
   view = 'day'; drawDay(); $('[data-unsaved]').textContent = 'Not saved yet. Your changes are still here.';
   return true;
 }
+// Copy a day to another one. Times, places, groups and spots go across; players and bookings never do
+const onDay = (date) => week.slots.filter((s) => s.date === date);
+const plusDay = (iso, n = 1) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const longDay = (iso) => `${new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' })} ${+iso.slice(5, 7)}/${+iso.slice(8)}`;
+function copySheet(from) {
+  const next = [plusDay(from), week.today].sort().at(-1);
+  sheet(`<h2>Duplicate ${esc(onDay(from)[0]?.day || 'this day')}</h2><div class="field"><label for="c-date">Copy it to</label><input id="c-date" type="date" min="${esc(week.today)}" value="${esc(next)}"></div><p data-copysay role="status"></p><div class="stack"><button class="btn btn-red" data-docopy="${esc(from)}">Copy it</button><button class="btn btn-ghost-dark" data-shut>Cancel</button></div>`, {});
+  $('#c-date').addEventListener('input', () => copySay(from));
+  copySay(from);
+}
+function copySay(from) {
+  const to = $('#c-date')?.value, go = $('[data-docopy]'), there = to ? onDay(to).filter((s) => !s.closed).length : 0;
+  if (!go) return;
+  go.disabled = !to || to === from || to < week.today;
+  go.textContent = there ? 'Add to that day' : 'Copy it';
+  $('[data-copysay]').textContent = !to ? 'Pick a day.' : to === from ? 'That’s the same day. Pick another one.' : to < week.today ? 'That day has passed. Pick another one.'
+    : there ? `${longDay(to)} already has ${there === 1 ? 'a time' : `${there} times`}. These get added, and nothing there changes.` : `${longDay(to)}. Players don’t copy. You check it, then press Save.`;
+}
+function copyDay(from, to) {
+  // What's left plus who's in is what she started with. With no count kept, a full one starts at one spot, or simply Open
+  const rows = onDay(from).filter((s) => !s.closed).map((s) => {
+    const inn = s.people.filter((p) => p.status !== 'waiting').length, all = inn + (s.spots || s.was || 0);
+    return { ...rowOf(s), id: undefined, base: undefined, own: s.label ? `${s.level}|${s.label}` : '', spots: s.counted && all ? String(all) : 'open' };
+  });
+  const there = onDay(to);
+  edit = null; editing = to; view = 'day';
+  if (there.length) openDay(to); else edit = { date: 'new', on: to, title: `Copy of ${onDay(from)[0].day}`, rows: [], touched: true };
+  const has = (r) => edit.rows.some((x) => isOn(x) && x.time === r.time && x.group === r.group), fresh = rows.filter((r) => !has(r));
+  edit.rows.push(...fresh);
+  edit.rows.sort((a, b) => a.time.localeCompare(b.time));
+  editing = edit.date;
+  drawDay(); window.scrollTo(0, 0);
+  if (!fresh.length) { toast(`${longDay(to)} already has all of these times.`); return; }
+  $('[data-unsaved]').textContent = 'Not saved yet. Check it, then press Save.';
+}
 const leaveDay = () => sheet(`<h2>Save ${esc(edit.date === 'new' ? 'this day' : edit.title)}?</h2><p>Your changes aren’t on the site yet.</p><div class="stack"><button class="btn btn-red" data-keepday>Save</button><button class="btn btn-ghost-dark" data-dropday>Leave without saving</button></div>`, {});
 const NAMES = { all: 'All levels', yellow: 'Yellow, gr. 3 to 5', red: 'Red, gr. 6 to 8', black: 'Black, gr. 9 to 12' };
 const spotsOf = (s) => (s.spots === 0 ? (s.waitlist ? '0w' : '0') : s.counted ? String(s.spots) : 'open');
@@ -337,7 +373,7 @@ const placePick = (now, i, typing) => (typing ? `<input maxlength="80" autocompl
   : `<select data-where="${i}">${choose([...(now === MIXED ? [[MIXED, 'Different places']] : []), ['', 'No place yet'], ...[...new Set([...week.places, ...edit.rows.map((r) => r.place), 'Troy Park', 'Covenant Park', 'Sports World'])].filter(Boolean).map((p) => [p, p]), [OTHER, 'Another place…']], now)}</select>`);
 const dayPlace = () => { const all = [...new Set(edit.rows.filter(isOn).map((r) => r.place))]; return all.length > 1 ? MIXED : all[0] || ''; };
 const editRow = (r, i) => {
-  const s = r.id && of(r.id), kept = s?.label ? [[`${s.level}|${s.label}`, s.label]] : [], inn = s ? s.people.filter((p) => p.status !== 'waiting').map((p) => p.keeper) : [];
+  const s = r.id && of(r.id), own = s?.label ? `${s.level}|${s.label}` : !s && r.own, kept = own ? [[own, own.split('|')[1]]] : [], inn = s ? s.people.filter((p) => p.status !== 'waiting').map((p) => p.keeper) : [];
   if (!isOn(r)) return `<li class="ed is-gone"><span><strong>${esc(s.time)}</strong> ${r.gone ? 'will be deleted' : 'is off the site'}</span><span class="ed-do"><button type="button" class="btn btn-line" data-back="${i}">${r.gone ? 'Keep it' : 'Put it back'}</button>${r.gone ? '' : `<button type="button" class="btn btn-line" data-drop="${i}" aria-label="${esc(`Delete ${s.time}`)}">Delete</button>`}</span>${inn.length && !s.closed ? `<p class="ed-who">${esc(inn.join(', '))} ${inn.length === 1 ? 'is' : 'are'} in this one. You can text the family after you save.</p>` : ''}</li>`;
   const most = Math.max(10, +r.spots || 0);
   return `<li class="ed"><label class="ed-time"><span>Time</span><input type="time" required value="${esc(r.time)}" data-f="time" data-i="${i}"></label>
@@ -360,7 +396,7 @@ function dayOps() {
   const off = [], ch = [], add = [], date = edit.date === 'new' ? edit.on : edit.date;
   for (const r of edit.rows) {
     const [level, label = ''] = r.group.split('|'), place = r.place.trim();
-    if (!r.id) { add.push({ do: 'add', date, time: r.time, level, place, spots: r.spots === 'open' ? 5 : parseInt(r.spots, 10), counted: r.spots !== 'open', waitlist: r.spots === '0w' }); continue; }
+    if (!r.id) { add.push({ do: 'add', date, time: r.time, level, ...(label && { label }), place, spots: r.spots === 'open' ? 5 : parseInt(r.spots, 10), counted: r.spots !== 'open', waitlist: r.spots === '0w' }); continue; }
     const s = of(r.id);
     if (r.gone) { off.push({ do: 'delete', slot: s.id, rev: s.rev }); continue; }
     if (r.off) continue; // it was off already, and she left it there
@@ -472,6 +508,7 @@ document.addEventListener('click', async (e) => {
   else if (d.strike) { if (b.dataset.sure) await setting(b, { action: 'player', id: d.strike, remove: true }, 'Removed.'); else { b.dataset.sure = '1'; b.textContent = 'Sure?'; } }
   else if (d.nextdone !== undefined) { next = null; keepPlace(draw); }
   else if (d.day) startDay(d.day);
+  else if (d.copyday) copySheet(d.copyday);
   else if (d.drop) { const r = edit.rows[+d.drop]; if (r.id) r.gone = true; else edit.rows.splice(+d.drop, 1); keepPlace(drawDay); }
   else if (d.back) { const r = edit.rows[+d.back]; if (r.gone) r.gone = false; else r.off = false; keepPlace(drawDay); }
   else if (d.wipe !== undefined) {
