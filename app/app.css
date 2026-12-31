@@ -166,3 +166,21 @@ html:has(.app) { scroll-behavior: auto; }
 .switch[aria-checked="true"] .switch-dot::after { transform: translateX(26px); }
 .who select { min-height: 44px; padding: 0 8px; border: 1.5px solid #CDD1D8; border-radius: var(--radius-sm); font: 600 .9375rem/1 var(--font-body); color: var(--ink); background: #fff; }
 .card > form { display: grid; gap: 12px; }
+
+/* The pencil on each day, and the day it opens */
+.day { position: relative; }
+.day-edit { position: absolute; top: 0; right: 0; display: inline-flex; align-items: center; gap: 6px; height: 48px; padding: 0 16px; border: 0; background: none; color: #fff; font: 700 .9375rem/1 var(--font-body); cursor: pointer; }
+.day-edit svg, .ed-off svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.day-edit:focus-visible { outline: 3px solid var(--gold); outline-offset: -5px; }
+.eds { list-style: none; margin: 0; padding: 0; display: grid; }
+.ed { display: grid; grid-template-columns: 1fr 1fr 48px; gap: 10px; align-items: end; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.ed:first-child { padding-top: 0; }
+.ed label { display: grid; gap: 6px; min-width: 0; font-weight: 700; font-size: .875rem; color: var(--ink); }
+.ed input, .ed select, .ed-all input, .ed-all select { width: 100%; min-width: 0; height: 50px; padding: 0 10px; border: 1.5px solid #8A909C; border-radius: var(--radius-sm); font: 600 1.0625rem/1 var(--font-body); color: var(--ink); background-color: #fff; }
+.ed input:focus-visible, .ed select:focus-visible, .ed-all input:focus-visible, .ed-all select:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--gold); }
+.ed-group { grid-column: 1 / 3; grid-row: 2; }
+.ed-place { grid-column: 1 / 3; grid-row: 3; }
+.ed-all label { display: grid; gap: 6px; font-weight: 700; color: var(--ink); }
+.ed-off { grid-column: 3; grid-row: 1; height: 50px; border: 0; background: none; color: var(--red-ink); cursor: pointer; }
+.ed-who { grid-column: 1 / -1; font-size: .9375rem; color: var(--ink); }
+.ed.is-gone { grid-template-columns: 1fr auto; align-items: center; color: var(--muted); }
