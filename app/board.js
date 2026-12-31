@@ -180,7 +180,7 @@ async function send(ops, { from } = {}) {
     const r = await api('coach', { action: 'do', id: newIdem(), ops });
     week = r.week; heard = null; picks = []; plan = null; afterThat(ops, old);
     if (next && view === 'list') { draw(); window.scrollTo(0, 0); } else keepPlace(redraw);
-    toast(`${r.said.what}.${ops.every((o) => o.do === 'yes') ? '' : ' It’s on the site.'}`, { undo: r.said.id });
+    toast(`${r.said.what}.${ops.every((o) => o.do === 'yes') || /off the site$/i.test(r.said.what) ? '' : ' It’s on the site.'}`, { undo: r.said.id });
     return true;
   } catch (e) { await trouble(e); return false; } finally { sending = false; from?.classList.remove('is-busy'); }
 }
