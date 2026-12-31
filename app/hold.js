@@ -110,7 +110,7 @@ window.PellsHold = (() => {
       if (now.ask) {
         $('[data-h-kind]').textContent = waiting ? 'On the waitlist' : 'Request sent';
         $('[data-h-done-line]').textContent = waiting ? `${val('keeper')} is on the waitlist.` : 'Laurie has your request.';
-        $('[data-h-done-next]').textContent = waiting ? 'If a spot opens, Laurie will be in touch.' : `The spot is held for ${val('keeper')} while she answers. Her answer shows on this site: come back to the list, or keep this page.`;
+        $('[data-h-done-next]').textContent = waiting ? 'If a spot opens, Laurie will be in touch.' : `The spot is held for ${val('keeper')} while she answers. Her answer shows here on the site, so check back on this phone.`;
         const see = $('[data-h-see]');
         see.hidden = !data.t;
         if (data.t) { see.href = `/booking#${data.t}`; keepMine([...mineOf().filter((x) => x.t !== data.t), { t: data.t, until: Date.now() + 45 * 86400000 }]); }

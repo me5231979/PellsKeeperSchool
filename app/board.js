@@ -35,7 +35,7 @@ const requests = () => week.slots.flatMap((s) => (s.closed ? [] : s.people.filte
 const card = ({ s, p }) => `<section class="card req" id="r-${esc(p.id)}"><p class="req-kind">New request</p><h2>${esc(p.keeper)} <small>${esc(gradeOf(p.grade))}</small></h2>
   <p class="req-when">${esc(at(s))}</p><p>${esc([s.what, s.place].filter(Boolean).join(', '))}</p><p class="muted">From ${esc(p.parent || 'a family')}${p.phone ? `, <a href="tel:${esc(p.phone)}">${esc(phone(p.phone))}</a>` : ''}</p>
   <div class="row"><button type="button" class="btn btn-red" data-ok="${esc(p.id)}">Approve</button><button type="button" class="btn btn-ghost-dark" data-nope="${esc(p.id)}">Decline</button></div>
-  ${s.spots > 0 ? `<button type="button" class="link" data-ok="${esc(p.id)}" data-fill>Approve, and that fills it</button>` : ''}</section>`;
+  ${s.spots > 0 && !s.counted ? `<button type="button" class="link" data-ok="${esc(p.id)}" data-fill>Approve, and that fills it</button>` : ''}</section>`;
 const whoLine = (s) => {
   const inn = s.people.filter((p) => p.status === 'confirmed').map((p) => esc(p.keeper)), ask = s.people.filter((p) => p.status === 'held').map((p) => `${esc(p.keeper)} (asked)`), wait = s.people.filter((p) => p.status === 'waiting').map((p) => esc(p.keeper));
   return s.people.length ? `<p class="tap-who">${[...inn, ...ask].join(', ')}${wait.length ? `${inn.length + ask.length ? '<br>' : ''}Waitlist: ${wait.join(', ')}` : ''}</p>` : '';
