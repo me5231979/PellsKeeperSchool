@@ -64,7 +64,7 @@ test('on: her player, own group, open spot. Anything else waits for her', async 
   // Three coming up for one player, then she's asked. Asking twice looks like any other request
   await back('Tuesday 1/5 3pm'); await back('Wednesday 1/6 3pm'); await back('Wednesday 1/6 4pm');
   assert.equal(await sees('Tuesday 1/5 3pm'), '1 spot left: Emma confirmed');
-  assert.equal(await sees('Wednesday 1/6 4pm'), '1 spot left: Emma held');
+  assert.equal(await sees('Wednesday 1/6 4pm'), '2 spots left: Emma held');
   const twin = await back('Tuesday 1/5 3pm'); assert.equal(await fam(twin), 'held'); await giveBack(twin.t.split('.')[0]); assert.equal(await fam(twin), 'cancelled');
   assert.equal(await sees('Tuesday 1/5 3pm'), '1 spot left: Emma confirmed');
   assert.ok(!/emma|ava|leo/i.test(JSON.stringify(await publicWeek())));
@@ -74,6 +74,10 @@ test('on: her player, own group, open spot. Anything else waits for her', async 
   await keep(h, { endpoint: 'https://web.push.apple.com/x1', keys: { p256dh: e.getPublicKey('base64url'), auth: randomBytes(16).toString('base64url') } });
   await ask({ slot: (await slot('Tuesday 1/5 4pm')).id, idem: id(), kind: 'returning', keeper: 'Leo', phone: '410-555-0177' }, fine);
   assert.equal(await sees('Tuesday 1/5 4pm'), '4 spots left: Leo confirmed');
+  // The number on the site moves when the family's page does, or it would tell a stranger who's on her list
+  const left = async () => (await publicWeek()).days.find((x) => x.date === '2027-01-05').sessions.find((x) => x.time === '4pm').spots;
+  assert.equal(await left(), 5);
+  at('2027-01-04', '10:09'); assert.equal(await left(), 4); at('2027-01-04', '10:00');
   assert.equal(sent.length, 1);
 });
 
@@ -86,11 +90,12 @@ test('the last spot goes to one of twelve, and a waitlist comes first', async ()
   await apply([{ do: 'join', slot: s.id, keeper: 'Wren', over: 'wait' }], id());
   await apply([{ do: 'no', person: k.id }], id()); // she can take out one that was booked for her
   await ask({ slot: s.id, idem: id(), kind: 'returning', keeper: 'Kit', phone: '410-555-0219' }, {});
-  assert.equal(await sees('Monday 1/4 5pm'), 'Booked: Wren waiting, Kit held');
+  assert.equal(await sees('Monday 1/4 5pm'), '1 spot left: Wren waiting, Kit held');
 });
 
 test('she moves one, and Undo puts it back', async () => {
   const leo = (await slot('Tuesday 1/5 4pm')).people[0], to = await slot('Monday 1/4 4pm');
+  await apply([{ do: 'yes', person: (await slot('Monday 1/4 5pm')).people.find((p) => p.keeper === 'Kit').id }], id());
   await assert.rejects(apply([{ do: 'move', person: leo.id, slot: (await slot('Monday 1/4 5pm')).id }], id()), { code: 'full' });
   const c = await apply([{ do: 'move', person: leo.id, slot: to.id }], id());
   assert.equal(c.what, 'Leo moved to Monday 1/4, 4pm');

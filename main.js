@@ -75,6 +75,8 @@
     const span = (a, b) => (localISO(a) === localISO(b) ? `${mon(a)} ${a.getDate()}` : `${mon(a)} ${a.getDate()} – ${mon(b) === mon(a) ? '' : mon(b) + ' '}${b.getDate()}`);
     const statusOf = (s) => {
       if (s.booked) return { cls: 'pill-booked', text: 'Booked' };
+      if (s.asked) return { cls: 'pill-few', text: s.spots === 1 ? 'Last spot asked for' : `Last ${s.spots} asked for` };
+      if (s.open) return { cls: 'pill-open', text: `${s.spots} spot${s.spots === 1 ? '' : 's'} open` };
       if (s.spots === 1) return { cls: 'pill-few', text: '1 spot left' };
       if (s.spots) return { cls: s.spots <= 2 ? 'pill-few' : 'pill-open', text: `${s.spots} spots left` };
       return { cls: 'pill-open', text: 'Open' };
@@ -93,8 +95,8 @@
       const meta = [s.label && key !== 'all' ? LEVELS[key] : '', s.price || ''].filter(Boolean).join(' · ');
       let action = '';
       if (s.late) action = s.booked ? '' : '<a class="btn btn-line" href="sms:+19083387026">Text Laurie</a>'; // too close to book online
-      else if (s.booked && s.waitlist) action = `<button class="btn btn-line" type="button" data-req="${di}:${si}:w">Waitlist<span class="sr-only"> for ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
-      else if (!s.booked) action = `<button class="btn btn-line btn-line-red" type="button" data-req="${di}:${si}">${pt.booking ? 'Book' : 'Request'}<span class="sr-only"> ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
+      else if ((s.booked || s.asked) && s.waitlist) action = `<button class="btn btn-line" type="button" data-req="${di}:${si}:w">Waitlist<span class="sr-only"> for ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
+      else if (!s.booked && !s.asked) action = `<button class="btn btn-line btn-line-red" type="button" data-req="${di}:${si}">${pt.booking ? 'Book' : 'Request'}<span class="sr-only"> ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
       return `<li class="pt-session${s.booked ? ' is-booked' : ''}${about ? ' is-special' : ''}" data-level="${key}">
         <p class="pt-time">${esc(s.time)}</p>
         <div class="pt-info">

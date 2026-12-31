@@ -16,7 +16,7 @@ let said = '';
 
 const GONE = 'No signal, so I can’t tell if that reached the site. When you’re back online, this list will show what’s really there.';
 const clock = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' });
-const pillOf = (s) => (s.closed ? 'pill-off' : s.spots === 0 ? 'pill-booked' : s.counted && s.spots <= 2 ? 'pill-few' : 'pill-open');
+const pillOf = (s) => (s.closed ? 'pill-off' : s.spots === 0 ? 'pill-booked' : s.spots <= 2 ? 'pill-few' : 'pill-open');
 
 // ---------- One line at the bottom that says what happened, with Undo ----------
 let hush;
@@ -42,7 +42,8 @@ const autoCard = ({ s, p }) => `<section class="card next" id="r-${esc(p.id)}"><
 const card = ({ s, p }) => `<section class="card req" id="r-${esc(p.id)}"><p class="req-kind">New request</p><h2>${esc(p.keeper)} <small>${esc(gradeOf(p.grade))}</small></h2>
   ${sort(p)}<p class="req-when">${esc(at(s))}</p><p>${esc([s.what, s.place].filter(Boolean).join(', '))}</p><p class="muted">From ${esc(p.parent || 'a family')}${p.phone ? `, <a href="tel:${esc(p.phone)}">${esc(phone(p.phone))}</a>` : ''}</p>
   <div class="row"><button type="button" class="btn btn-red" data-ok="${esc(p.id)}">Approve</button><button type="button" class="btn btn-ghost-dark" data-nope="${esc(p.id)}">Decline</button></div>
-  ${s.spots > 0 && !s.counted ? `<button type="button" class="link" data-ok="${esc(p.id)}" data-fill>Approve, and that fills it</button>` : ''}</section>`;
+  <p class="muted">${s.spots === 0 ? 'This time is full. Approve adds one more spot.' : `${esc(s.state)} now`}</p></section>`;
+const inOf = (s) => s.people.filter((p) => p.status === 'confirmed');
 const whoLine = (s) => {
   const inn = s.people.filter((p) => p.status === 'confirmed').map((p) => esc(p.keeper)), ask = s.people.filter((p) => p.status === 'held').map((p) => `${esc(p.keeper)} (asked)`), wait = s.people.filter((p) => p.status === 'waiting').map((p) => esc(p.keeper));
   return s.people.length ? `<p class="tap-who">${[...inn, ...ask].join(', ')}${wait.length ? `${inn.length + ask.length ? '<br>' : ''}Waitlist: ${wait.join(', ')}` : ''}</p>` : '';
@@ -184,6 +185,8 @@ let sending = false;
 let live = 'wait', proving = 0; // live: 'wait', 'slow', or the time it was last seen to match
 const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 const PARENTS = 60 * 24 * 3600_000; // parents see every week she has up
+// An automatic yes reaches the parents' page a few minutes later, so that number may still be one behind
+const lately = (s) => inOf(s).filter((p) => p.auto && Date.now() - new Date(p.at) < 9 * 60_000).length;
 function matches(pub) {
   const on = new Map(pub.days.flatMap((d) => d.sessions.map((x) => [x.id, { ...x, date: d.date }]))), now = Date.now(), mine = new Set(week.slots.map((s) => s.id));
   if ([...on.keys()].some((id) => !mine.has(id))) return false;
@@ -191,7 +194,7 @@ function matches(pub) {
     const t = +new Date(s.at), x = on.get(s.id);
     if (t < now + 60_000 || t > now + PARENTS - 60_000) return true;
     if (s.closed) return !x;
-    return !!x && x.date === s.date && x.time === s.time && x.level === s.level && (x.label || '') === (s.label || '') && (s.place ? x.location === s.place : [undefined, 'Location to come'].includes(x.location)) && !!x.booked === (s.spots === 0) && x.spots === (s.counted && s.spots ? s.spots : undefined);
+    return !!x && x.date === s.date && x.time === s.time && x.level === s.level && (x.label || '') === (s.label || '') && (s.place ? x.location === s.place : [undefined, 'Location to come'].includes(x.location)) && (x.booked ? 0 : x.spots) >= s.spots && (x.booked ? 0 : x.spots) <= s.spots + lately(s);
   });
 }
 const strip = () => `<p class="live${live === 'wait' ? ' is-wait' : live === 'slow' ? ' is-slow' : ''}" data-live>${live === 'wait' ? 'Checking the parents’ page…' : live === 'slow' ? 'Saved here, but I can’t see it on the parents’ page yet. Still checking.' : `<strong>Live.</strong> Parents see this same list. Checked ${esc(new Date(live).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }))}`}</p>`;
@@ -243,7 +246,7 @@ function tap(id, from) {
   const s = of(id);
   if (s.closed) return send([{ do: 'on', slot: s.id, rev: s.rev }], { from });
   if (s.spots === 0) return s.people.length ? more(id) : send([reopen(s)], { from }); // with names in it, she picks who comes out
-  if (!s.counted || s.spots === 1) return send([set(s, 0, s.counted)], { from });
+  if ((!s.counted && !inOf(s).length) || s.spots === 1) return send([set(s, 0, s.counted)], { from });
   return sheet(`<p class="muted">${esc(s.day)}, ${esc(s.time)}</p><h2>${s.spots} spots left</h2><div class="stack"><button class="btn btn-red" data-set="${s.spots - 1}">One spot taken, ${s.spots - 1} left</button><button class="btn btn-dark" data-set="0">It’s full</button><button class="btn btn-ghost-dark" data-names>Add a player’s name</button></div>`, s);
 }
 // Everything else about one session
@@ -356,7 +359,7 @@ function copySay(from) {
 }
 // What's left plus who's in is what she started with. With no count kept, it's simply Open
 const freshRows = (slots) => slots.filter((s) => !s.closed).map((s) => {
-  const inn = s.people.filter((p) => p.status !== 'waiting').length, all = inn + (s.spots || s.was || 0);
+  const inn = inOf(s).length, all = inn + (s.spots || s.was || 0);
   return { ...rowOf(s), id: undefined, base: undefined, off: undefined, own: s.label ? `${s.level}|${s.label}` : '', spots: s.counted && all ? String(all) : 'open' };
 });
 function copyDay(from, to) {
@@ -374,7 +377,7 @@ function copyDay(from, to) {
 }
 const leaveDay = () => sheet(`<h2>Save ${esc(edit.date === 'new' ? 'this day' : edit.title)}?</h2><p>Your changes aren’t on the site yet.</p><div class="stack"><button class="btn btn-red" data-keepday>Save</button><button class="btn btn-ghost-dark" data-dropday>Leave without saving</button></div>`, {});
 const NAMES = { all: 'All levels', yellow: 'Yellow, gr. 3 to 5', red: 'Red, gr. 6 to 8', black: 'Black, gr. 9 to 12' };
-const spotsOf = (s) => (s.spots === 0 ? (s.waitlist ? '0w' : '0') : s.counted ? String(s.spots) : 'open');
+const spotsOf = (s) => (s.spots === 0 ? (s.waitlist ? '0w' : '0') : s.counted || inOf(s).length ? String(s.spots) : 'open');
 const nextHour = (rows) => { const last = rows.map((x) => x.time).filter(Boolean).sort().at(-1); return last ? `${String(Math.min(21, +last.slice(0, 2) + 1)).padStart(2, '0')}${last.slice(2)}` : '16:00'; };
 const isOn = (r) => !r.off && !r.gone;
 const newRow = (rows) => ({ time: nextHour(rows), group: rows.at(-1)?.group.split('|')[0] || 'all', spots: 'open', place: rows.at(-1)?.place || '' });
@@ -394,11 +397,11 @@ const placePick = (now, i, typing) => (typing ? `<input maxlength="80" autocompl
   : `<select data-where="${i}">${choose([...(now === MIXED ? [[MIXED, 'Different places']] : []), ['', 'No place yet'], ...[...new Set([...week.places, ...edit.rows.map((r) => r.place), 'Troy Park', 'Covenant Park', 'Sports World'])].filter(Boolean).map((p) => [p, p]), [OTHER, 'Another place…']], now)}</select>`);
 const dayPlace = () => { const all = [...new Set(edit.rows.filter(isOn).map((r) => r.place))]; return all.length > 1 ? MIXED : all[0] || ''; };
 const editRow = (r, i) => {
-  const s = r.id && of(r.id), own = s?.label ? `${s.level}|${s.label}` : !s && r.own, kept = own ? [[own, own.split('|')[1]]] : [], inn = s ? s.people.filter((p) => p.status !== 'waiting').map((p) => p.keeper) : [];
+  const s = r.id && of(r.id), own = s?.label ? `${s.level}|${s.label}` : !s && r.own, kept = own ? [[own, own.split('|')[1]]] : [], inn = s ? inOf(s).map((p) => p.keeper) : [];
   if (!isOn(r)) return `<li class="ed is-gone"><span><strong>${esc(s.time)}</strong> ${r.gone ? 'will be deleted' : 'is off the site'}</span><span class="ed-do"><button type="button" class="btn btn-line" data-back="${i}">${r.gone ? 'Keep it' : 'Put it back'}</button>${r.gone ? '' : `<button type="button" class="btn btn-line" data-drop="${i}" aria-label="${esc(`Delete ${s.time}`)}">Delete</button>`}</span>${inn.length && !s.closed ? `<p class="ed-who">${esc(inn.join(', '))} ${inn.length === 1 ? 'is' : 'are'} in this one. You can text the family after you save.</p>` : ''}</li>`;
   const most = Math.max(10, +r.spots || 0);
   return `<li class="ed"><label class="ed-time"><span>Time</span><input type="time" required value="${esc(r.time)}" data-f="time" data-i="${i}"></label>
-    <label><span>Spots</span><select data-f="spots" data-i="${i}">${choose([['open', 'Open'], ...Array.from({ length: most }, (_, n) => [String(n + 1), `${n + 1} left`]), ['0', 'Booked'], ['0w', 'Booked, waitlist']], r.spots)}</select></label>
+    <label><span>Spots</span><select data-f="spots" data-i="${i}">${choose([...(inn.length && r.spots !== 'open' ? [] : [['open', `${s && !s.counted && s.spots || 5} spots open`]]), ...Array.from({ length: most }, (_, n) => [String(n + 1), `${n + 1} left`]), ['0', 'Booked'], ['0w', 'Booked, waitlist']], r.spots)}</select></label>
     <label class="ed-group"><span>Group</span><select data-f="group" data-i="${i}">${choose([...kept, ...Object.entries(NAMES)], r.group)}</select></label>
     <label class="ed-place"><span>Place</span>${placePick(r.place, i, r.typing)}</label>
     <button type="button" class="ed-off" data-drop="${i}" aria-label="${esc(`Delete ${s ? s.time : 'this time'}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/></svg></button>
@@ -499,7 +502,7 @@ function unsavedWeek() {
 const goTo = (to) => { if (/^\d/.test(to)) startWeek(to); else { view = to; redraw(); window.scrollTo(0, 0); } };
 const leaveWeek = (to) => sheet(`<h2>Save the week of ${esc(md(wk.sun))}?</h2><p>Your changes aren’t on the site yet.</p><div class="stack"><button class="btn btn-red" data-keepweek>Save</button><button class="btn btn-ghost-dark" data-dropweek="${esc(to)}">Leave without saving</button></div>`, {});
 const groupOf = (r) => r.group.split('|')[1] || GROUP[r.group] || 'All levels';
-const spotsWord = (v) => ({ open: 'Open', 0: 'Booked', '0w': 'Booked, waitlist' }[v] || (v === '1' ? '1 spot' : `${v} spots`));
+const spotsWord = (v) => ({ open: '5 spots open', 0: 'Booked', '0w': 'Booked, waitlist' }[v] || (v === '1' ? '1 spot' : `${v} spots`));
 // The nearest week before this one with times on it, the last seven days included
 const lastWeek = () => { const all = [...week.past, ...week.slots].filter((s) => !s.closed && weekOf(s.date) < wk.sun); return all.length ? weekOf(all.map((s) => s.date).sort().at(-1)) : null; };
 const emptyDays = () => Object.values(wk.days).filter((d) => !d.rows.some(isOn));
@@ -607,7 +610,7 @@ document.addEventListener('click', async (e) => {
   if (d.bell !== undefined) { // asked for right inside the tap, or an iPhone says no
     try { if (await Notification.requestPermission() === 'granted') await press(b, () => subscribe()); else keepPlace(draw); } catch (x) { toast(x.status ? x.message : 'Alerts didn’t turn on. Try again.', { bad: true }); }
   } else if (d.ring !== undefined) { try { await press(b, () => subscribe()); } catch (x) { await trouble(x); } }
-  else if (d.ok) await press(b, () => send([{ do: 'yes', person: d.ok, ...(d.fill !== undefined && { fill: true }) }]));
+  else if (d.ok) await press(b, () => send([{ do: 'yes', person: d.ok }]));
   else if (d.nope) await press(b, () => send([{ do: 'no', person: d.nope }]));
   else if (d.give) await press(b, () => send([{ do: 'give', person: d.give }]));
   else if (d.seen) await setting(b, { action: 'seen', id: d.seen });

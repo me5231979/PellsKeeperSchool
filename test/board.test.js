@@ -37,49 +37,49 @@ after(async () => { server.close(); await closeDb(); });
 test('sentences: what she says is what it proposes, day and date in full', async () => {
   for (const [say, want, picks] of [
     ['3 pm is booked', 'ASK Monday 1/4, 3pm|Tuesday 1/5, 3pm'],
-    ['3 pm is booked', 'Tuesday 1/5, 3pm Open>Booked', ['2027-01-05']],
+    ['3 pm is booked', 'Tuesday 1/5, 3pm 5 spots open>Booked', ['2027-01-05']],
     ['3 pm is booked', 'ASK One spot taken|It’s full', ['2027-01-04']],
     ['3 pm is booked', 'Monday 1/4, 3pm 3 spots left>2 spots left', ['2027-01-04', 'one']],
     ['3 pm is booked', 'Monday 1/4, 3pm 3 spots left>Booked', ['2027-01-04', 'full']],
-    ['3 PM is book it', 'Tuesday 1/5, 3pm Open>Booked', ['2027-01-05']],
-    ['tuesday three P.M. is booked.', 'Tuesday 1/5, 3pm Open>Booked'],
-    ['cancel Saturday 9', 'Saturday 1/9, 9am Open>Off the site'],
-    ['cancel Saturday nine and ten', 'Saturday 1/9, 9am Open>Off the site; Saturday 1/9, 10am Open>Off the site'],
-    ['cancel Saturday, 9 and 10', 'Saturday 1/9, 9am Open>Off the site; Saturday 1/9, 10am Open>Off the site'],
-    ['cancel saturday', 'Saturday 1/9, 9am Open>Off the site; Saturday 1/9, 10am Open>Off the site; Saturday 1/9, 11am Open>Off the site'],
-    ['no 9 on saturday', 'Saturday 1/9, 9am Open>Off the site'],
+    ['3 PM is book it', 'Tuesday 1/5, 3pm 5 spots open>Booked', ['2027-01-05']],
+    ['tuesday three P.M. is booked.', 'Tuesday 1/5, 3pm 5 spots open>Booked'],
+    ['cancel Saturday 9', 'Saturday 1/9, 9am 5 spots open>Off the site'],
+    ['cancel Saturday nine and ten', 'Saturday 1/9, 9am 5 spots open>Off the site; Saturday 1/9, 10am 5 spots open>Off the site'],
+    ['cancel Saturday, 9 and 10', 'Saturday 1/9, 9am 5 spots open>Off the site; Saturday 1/9, 10am 5 spots open>Off the site'],
+    ['cancel saturday', 'Saturday 1/9, 9am 5 spots open>Off the site; Saturday 1/9, 10am 5 spots open>Off the site; Saturday 1/9, 11am 5 spots open>Off the site'],
+    ['no 9 on saturday', 'Saturday 1/9, 9am 5 spots open>Off the site'],
     ['add Sunday 2 pm open, for 3', 'Sunday 1/10, 2pm New>3 spots left'],
-    ['Thursday 6 pm open', 'Thursday 1/7, 6pm New>Open'],
+    ['Thursday 6 pm open', 'Thursday 1/7, 6pm New>5 spots open'],
     ['add 6 pm', 'ASK Today, Monday 1/4|Tuesday 1/5|Wednesday 1/6|Thursday 1/7|Friday 1/8|Saturday 1/9|Sunday 1/10|Monday 1/11'],
-    ['tuesday 3 and saturday 11 are booked', 'Tuesday 1/5, 3pm Open>Booked; Saturday 1/9, 11am Open>Booked'],
-    ['monday 4 pm booked, cancel saturday 11', 'Monday 1/4, 4pm Open>Booked; Saturday 1/9, 11am Open>Off the site'],
+    ['tuesday 3 and saturday 11 are booked', 'Tuesday 1/5, 3pm 5 spots open>Booked; Saturday 1/9, 11am 5 spots open>Booked'],
+    ['monday 4 pm booked, cancel saturday 11', 'Monday 1/4, 4pm 5 spots open>Booked; Saturday 1/9, 11am 5 spots open>Off the site'],
     ['wednesday 4 has one spot left', 'Wednesday 1/6, 4pm 2 spots left>1 spot left'],
     ['one spot taken wednesday 4pm', 'Wednesday 1/6, 4pm 2 spots left>1 spot left'],
-    ['wednesday 5 is not booked', 'Wednesday 1/6, 5pm Booked, waitlist>Open'],
+    ['wednesday 5 is not booked', 'Wednesday 1/6, 5pm Booked, waitlist>5 spots open'],
     ['move tuesday 5pm to 6', 'Tuesday 1/5, 5pm Move>Tuesday 1/5, 6pm'],
     ['move saturday 9am to sunday 10am', 'Saturday 1/9, 9am Move>Sunday 1/10, 10am'],
     ['Zoe took 5pm tuesday', 'Tuesday 1/5, 5pm 1 spot left>Booked'],
-    ['1/9 9am booked', 'Saturday 1/9, 9am Open>Booked'],
+    ['1/9 9am booked', 'Saturday 1/9, 9am 5 spots open>Booked'],
   ]) assert.equal(await heard(say, picks), want, say);
 });
 
 test('on a Thursday with next week already up, a day’s name finds the week that has it', async () => {
   await fresh(); at('2026-12-31', '11:00'); await apply(flat(await weekPlan(WEEK)), id());
   for (const [say, want, picks] of [
-    ['cancel Saturday 9', 'Saturday 1/9, 9am Open>Off the site'],
-    ['Saturday 1/9 9am is booked', 'Saturday 1/9, 9am Open>Booked'],
-    ['cancel saturday', 'Saturday 1/9, 9am Open>Off the site; Saturday 1/9, 10am Open>Off the site; Saturday 1/9, 11am Open>Off the site'],
-    ['next saturday 9 is booked', 'Saturday 1/9, 9am Open>Booked'],
+    ['cancel Saturday 9', 'Saturday 1/9, 9am 5 spots open>Off the site'],
+    ['Saturday 1/9 9am is booked', 'Saturday 1/9, 9am 5 spots open>Booked'],
+    ['cancel saturday', 'Saturday 1/9, 9am 5 spots open>Off the site; Saturday 1/9, 10am 5 spots open>Off the site; Saturday 1/9, 11am 5 spots open>Off the site'],
+    ['next saturday 9 is booked', 'Saturday 1/9, 9am 5 spots open>Booked'],
     ['add saturday 1 pm', 'ASK Saturday 1/2|Saturday 1/9'],
-    ['add sunday 2 pm', 'Sunday 1/3, 2pm New>Open'],
-    ['add monday 6 pm', 'Monday 1/4, 6pm New>Open'],
+    ['add sunday 2 pm', 'Sunday 1/3, 2pm New>5 spots open'],
+    ['add monday 6 pm', 'Monday 1/4, 6pm New>5 spots open'],
     ['move saturday 9am to sunday 10am', 'Saturday 1/9, 9am Move>Sunday 1/10, 10am'],
     ['saturday 8 is booked', '! There’s no 8 on Saturday 1/9 on the site.'],
-    ['sat nine is book it and wensday for is full', 'Saturday 1/9, 9am Open>Booked; ! There’s no 4 on Saturday 1/9 on the site.'],
-    ['saturday 9 is booked and wensday is full', 'Saturday 1/9, 9am Open>Booked; ! I didn’t understand “wensday is full”.'],
+    ['sat nine is book it and wensday for is full', 'Saturday 1/9, 9am 5 spots open>Booked; ! There’s no 4 on Saturday 1/9 on the site.'],
+    ['saturday 9 is booked and wensday is full', 'Saturday 1/9, 9am 5 spots open>Booked; ! I didn’t understand “wensday is full”.'],
   ]) assert.equal(await heard(say, picks), want, say);
   await apply(flat(await weekPlan('Saturday 1/2 Troy Park\n10am open')), id());
-  assert.equal(await heard('saturday 10 is booked'), 'Saturday 1/2, 10am Open>Booked');
+  assert.equal(await heard('saturday 10 is booked'), 'Saturday 1/2, 10am 5 spots open>Booked');
   assert.equal(await heard('saturday 9 is booked'), 'ASK Saturday 1/9');
   await reset();
 });
@@ -100,7 +100,7 @@ test('half-heard or wrong: it asks or says so, and never guesses', async () => {
 
 test('a change shows on the public list, undo puts it back, and the count she had comes back too', async () => {
   const pub = async (d, t) => (await publicWeek()).days.find((x) => x.date === d).sessions.find((s) => s.time === t);
-  assert.equal((await pub('2027-01-05', '3pm')).spots, undefined, '“open” shows no made-up number');
+  assert.equal((await pub('2027-01-05', '3pm')).spots, 5, '“open” starts at five');
   assert.equal((await pub('2027-01-06', '5pm')).waitlist, true);
   const c = await apply(flat(await hear('wednesday 4pm is full')), id());
   assert.equal((await pub('2027-01-06', '4pm')).booked, true);
@@ -129,11 +129,11 @@ test('two changes at once: one goes through, the other is told, and the same pre
   const adds = flat(await hear('add friday 4pm'));
   const two = await Promise.allSettled([apply(adds, id()), apply(adds, id())]);
   assert.equal(two.filter((r) => r.status === 'fulfilled').length, 1);
-  assert.equal(await see('Friday 1/8 4pm'), 'Open');
+  assert.equal(await see('Friday 1/8 4pm'), '5 spots open');
   // One bad item stops the whole list
   const list = flat(await hear('saturday 9 and 10 are booked')); list[1].rev += 1;
   await assert.rejects(apply(list, id()), { code: 'stale' });
-  assert.equal(await see('Saturday 1/9 9am'), 'Open');
+  assert.equal(await see('Saturday 1/9 9am'), '5 spots open');
   // Undo steps aside if the session has moved on
   const a = await apply(flat(await hear('saturday 9 is booked')), id()); await apply(flat(await hear('saturday 9 is open')), id());
   await assert.rejects(undo(a.id), { code: 'stale' });
@@ -150,7 +150,7 @@ test('posting the week again: only what’s different changes, and what’s miss
   const again = await weekPlan(WEEK);
   assert.deepEqual([again.ops.length, again.extra.length, again.same], [0, 0, 9]);
   const p = await weekPlan(WEEK.replace('room for 2', 'booked').replace('\n11am open', '').replace('Covenant', 'Blandair').replace('4pm open', '4pm open\n6pm open'));
-  assert.deepEqual(p.ops.map((o) => `${o.line.when} ${o.line.from}>${o.line.to}`), ['Monday 1/4, 6pm New>Open', 'Wednesday 1/6, 4pm 2 spots left>Booked', 'Wednesday 1/6, 5pm Booked, waitlist>Booked, waitlist']);
+  assert.deepEqual(p.ops.map((o) => `${o.line.when} ${o.line.from}>${o.line.to}`), ['Monday 1/4, 6pm New>5 spots open', 'Wednesday 1/6, 4pm 2 spots left>Booked', 'Wednesday 1/6, 5pm Booked, waitlist>Booked, waitlist']);
   assert.deepEqual(p.extra.map((o) => o.line.when), ['Saturday 1/9, 11am']);
   const c = await apply([...flat(p), ...p.extra.map(({ line, ...o }) => o)], id());
   assert.equal(await see('Saturday 1/9 11am'), 'Off the site');
@@ -225,7 +225,7 @@ test('delete takes a time off her list for good: one, a whole day, or said out l
   assert.deepEqual((await q("select id, status from bookings where id like 'del-%' order by id")).map((b) => b.status), ['declined', 'confirmed']);
   await assert.rejects(apply([{ do: 'on', slot: day[0].id, rev: day[0].rev + 1 }], id()), /isn’t on the list/);
   await undo(said.id);
-  assert.deepEqual(await mine(), [['9am', all[0][1]], ['10am', all[1][1]], ['11am', 'Off the site']]);
+  assert.deepEqual(await mine(), [['9am', '4 spots left'], ['10am', all[1][1]], ['11am', 'Off the site']]);
   assert.equal((await q("select status from bookings where id='del-held'"))[0].status, 'held');
   await q("delete from bookings where id like 'del-%'");
 });
@@ -241,9 +241,9 @@ test('one day changed in one Save: its own place for each time, one off, one new
     { do: 'add', date: a.date, time: '14:00', level: 'yellow', place: 'Sports World', spots: 5, counted: false, waitlist: false },
   ], id());
   const day = (await publicWeek()).days.find((d) => d.date === '2027-01-09');
-  assert.deepEqual(day.sessions.map((s) => [s.time, s.level, s.location, s.spots]), [['8:30am', 'red', 'Troy Park', 2], ['10am', 'black', 'Covenant Park', undefined], ['2pm', 'yellow', 'Sports World', undefined]]);
+  assert.deepEqual(day.sessions.map((s) => [s.time, s.level, s.location, s.spots]), [['8:30am', 'red', 'Troy Park', 2], ['10am', 'black', 'Covenant Park', 5], ['2pm', 'yellow', 'Sports World', 5]]);
   await undo(said.id);
-  assert.deepEqual((await mine()).map((s) => [s.time, s.place, s.state]), [['9am', 'Troy Park', 'Open'], ['10am', 'Troy Park', 'Open'], ['11am', 'Troy Park', 'Open']]);
+  assert.deepEqual((await mine()).map((s) => [s.time, s.place, s.state]), [['9am', 'Troy Park', '5 spots open'], ['10am', 'Troy Park', '5 spots open'], ['11am', 'Troy Park', '5 spots open']]);
 });
 
 test('several weeks up at once: a new one leaves the others alone, parents see them all, and a day that fits two weeks is asked about', async () => {

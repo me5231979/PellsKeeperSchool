@@ -179,8 +179,8 @@ export async function hear(text, picks = []) {
     let n = o.count, counted = n !== undefined;
     if (verb === 'full' && n === undefined) {
       if (s.spots === 0) return missed.push(`${line(s).when} is already booked.`);
-      if (o.one ? !s.counted : false) { n = +ask(`How many spots are left at ${clockTime(s.starts_at)} on ${dayAndDate(s.starts_at)}?`, [1, 2, 3, 4, 0].map((x) => ({ value: String(x), label: x ? String(x) : 'None, it’s full' }))); counted = true; }
-      else if (s.counted && s.spots > 1 && !o.whole) n = o.one || ask(`${clockTime(s.starts_at)} on ${dayAndDate(s.starts_at)} has ${s.spots} spots left. Is one spot taken, or is it full?`, [{ value: 'one', label: 'One spot taken' }, { value: 'full', label: 'It’s full' }]) === 'one' ? s.spots - 1 : 0;
+      if (o.one) { n = s.spots - 1; counted = true; }
+      else if ((s.counted || s.active) && s.spots > 1 && !o.whole) n = ask(`${clockTime(s.starts_at)} on ${dayAndDate(s.starts_at)} has ${s.spots} spots left. Is one spot taken, or is it full?`, [{ value: 'one', label: 'One spot taken' }, { value: 'full', label: 'It’s full' }]) === 'one' ? s.spots - 1 : 0;
       else n = 0;
       counted ||= s.counted;
     } else if (verb === 'open' && n === undefined) {
@@ -217,7 +217,7 @@ export async function hear(text, picks = []) {
         const n = room(s);
         const over = n > 0 ? undefined : p.wait ? 'wait' : ask(`${line(s).when} is full. What should I do with ${keeper}?`, [{ value: 'wait', label: 'Put on the waitlist' }, { value: 'anyway', label: 'Add anyway' }]);
         if (n > 0) spots.set(s.id, n - 1);
-        push({ do: 'join', slot: s.id, keeper, over }, { when: line(s).when, about: line(s).about, from: after(s, n), to: over === 'wait' ? `${keeper} on the waitlist` : `${keeper} is in${over ? '' : `, ${after(s, n - 1).toLowerCase()}`}` });
+        push({ do: 'join', slot: s.id, keeper, over }, { when: line(s).when, about: line(s).about, from: after(s, n), to: over === 'wait' ? `${keeper} on the waitlist` : `${keeper} is in${over ? '' : `, ${after({ ...s, active: s.active + 1 }, n - 1).toLowerCase().replace(', waitlist', '')}`}` });
       }
       return;
     }
@@ -225,10 +225,10 @@ export async function hear(text, picks = []) {
     const say = (b) => `${line(slotOf(b)).when}, ${about(b)}`;
     const act = (b) => {
       const s = slotOf(b), n = room(s);
-      if (p.verb === 'yes') return push({ do: 'yes', person: b.id }, { when: line(s).when, about: about(b), from: 'Asked', to: 'Approved' });
-      const opens = b.status !== 'waiting';
+      if (p.verb === 'yes') return push({ do: 'yes', person: b.id }, { when: line(s).when, about: about(b), from: 'Asked', to: n > 0 ? (spots.set(s.id, n - 1), `Approved, ${after({ ...s, active: s.active + 1 }, n - 1).toLowerCase()}`) : 'Approved, one more than it holds' });
+      const opens = b.status === 'confirmed'; // a request she hasn't answered never took a spot
       if (opens) spots.set(s.id, n + 1);
-      return push({ do: p.verb, person: b.id }, { when: line(s).when, about: about(b), from: b.status === 'waiting' ? 'On the waitlist' : after(s, n), to: p.verb === 'no' ? `Declined, ${after(s, n + 1).toLowerCase()}` : opens ? `${b.keeper} is out, ${after(s, n + 1).toLowerCase()}` : `${b.keeper} is off the waitlist` });
+      return push({ do: p.verb, person: b.id }, { when: line(s).when, about: about(b), from: b.status === 'waiting' ? 'On the waitlist' : after(s, n), to: p.verb === 'no' ? `Declined, ${after(s, opens ? n + 1 : n).toLowerCase()}` : b.status === 'held' ? `${b.keeper} is out, ${after(s, n).toLowerCase()}` : opens ? `${b.keeper} is out, ${after(s, n + 1).toLowerCase()}` : `${b.keeper} is off the waitlist` });
     };
     if (p.verb !== 'leave' && !pool.length) { missed.push('No requests are waiting for an answer.'); return; }
     if (!p.names) {
@@ -358,10 +358,10 @@ export async function weekPlan(text) {
     if (!o) { ops.push({ do: 'add', date: x.date, time: x.time, level: s.level, label: s.label, price: s.price, spots: s.spots, counted: s.counted, waitlist: s.waitlist, place: s.place, line: { ...line(s, state(s)), from: 'New', about } }); continue; }
     used.add(o.id);
     const edit = { ...(o.level !== s.level && { level: s.level }), ...(o.label !== s.label && { label: s.label }), ...(s.place && o.place !== s.place && { place: s.place }), ...(s.price && o.price !== s.price && { price: s.price }) };
-    const row = { ...line(s, state(s)), from: state(o), about };
+    const row = { ...line(s, state(x.guessed && o.active && o.spots > 0 ? { ...o, closed: false } : s)), from: state(o), about }; // "open" in her list doesn't empty a time that has players in it
     const steps = [];
     if (o.closed) steps.push({ do: 'on' });
-    if (state({ ...o, closed: false }) !== state(s)) steps.push({ do: 'set', spots: s.spots, counted: s.counted, waitlist: s.waitlist });
+    if (!(x.guessed && o.active && o.spots > 0) && state({ ...o, closed: false }) !== state(s)) steps.push({ do: 'set', spots: s.spots, counted: s.counted, waitlist: s.waitlist });
     if (Object.keys(edit).length) steps.push({ do: 'edit', ...edit });
     if (!steps.length) { same++; continue; }
     ops.push({ ...steps[0], slot: o.id, rev: o.rev, also: steps.slice(1).map((e) => ({ ...e, slot: o.id, rev: o.rev })), line: row });
