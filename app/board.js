@@ -173,7 +173,7 @@ const keepPlace = (work) => { const y = window.scrollY; work(); window.scrollTo(
 // ---------- Sending a change ----------
 let sending = false;
 // ---------- Is it really on the site? This reads the same list a parent's phone reads, and compares it with hers ----------
-let live = null, proving = 0; // live: 'wait', 'slow', or the time it was last seen to match
+let live = 'wait', proving = 0; // live: 'wait', 'slow', or the time it was last seen to match
 const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 const PARENTS = 14 * 24 * 3600_000; // parents see two weeks ahead
 function matches(pub) {
@@ -186,7 +186,7 @@ function matches(pub) {
     return !!x && x.date === s.date && x.time === s.time && x.level === s.level && (x.label || '') === (s.label || '') && (s.place ? x.location === s.place : [undefined, 'Location to come'].includes(x.location)) && !!x.booked === (s.spots === 0) && x.spots === (s.counted && s.spots ? s.spots : undefined);
   });
 }
-const strip = () => (live ? `<p class="live${live === 'wait' ? ' is-wait' : live === 'slow' ? ' is-slow' : ''}" data-live>${live === 'wait' ? 'Checking the parents’ page…' : live === 'slow' ? 'Saved here, but I can’t see it on the parents’ page yet. Still checking.' : `<strong>Live.</strong> Parents see this same list. Checked ${esc(new Date(live).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}`}</p>` : '');
+const strip = () => `<p class="live${live === 'wait' ? ' is-wait' : live === 'slow' ? ' is-slow' : ''}" data-live>${live === 'wait' ? 'Checking the parents’ page…' : live === 'slow' ? 'Saved here, but I can’t see it on the parents’ page yet. Still checking.' : `<strong>Live.</strong> Parents see this same list. Checked ${esc(new Date(live).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}`}</p>`;
 const paint = () => { const el = $('[data-live]'); if (el) el.outerHTML = strip(); };
 async function prove(said) {
   const run = ++proving, t0 = Date.now();
