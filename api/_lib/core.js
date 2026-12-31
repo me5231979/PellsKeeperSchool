@@ -1,7 +1,7 @@
 // The rules of booking. Every change to a session's spots happens while that session's row is locked,
 // so two people tapping at the same moment are answered one after the other.
 import { tx, q } from './db.js';
-import { randomBytes } from 'node:crypto';
+import { makeLink } from './door.js';
 import { Say, newId, mac, siteUrl } from './http.js';
 import { clock, HOUR, addDays, eastern, isoDay, hourOf, weekday, clockTime, dayAndDate } from './time.js';
 import { write, writeSunday, textLine } from './mail.js';
@@ -365,8 +365,10 @@ const slotsFrom = (from, to) => q(`select s.*, count(b.*) filter (where b.status
     (array_agg(b.grade order by b.created_at) filter (where b.status in ('held','confirmed') and b.grade is not null))[1] first_grade
   from slots s left join bookings b on b.slot_id=s.id where s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at`, [from, to]);
 
+// Online booking is its own switch. Without it the site still shows the live schedule, and families ask for a spot the way they do today
+export const bookingOn = () => process.env.BOOKING === 'on';
 export async function publicWeek() {
-  const now = clock.now();
+  const now = clock.now(), on = bookingOn();
   const rows = (await slotsFrom(now, new Date(+now + 14 * 24 * HOUR))).filter((s) => !s.closed);
   const days = [...Map.groupBy(rows, (s) => isoDay(s.starts_at))].map(([date, list]) => {
     const places = [...new Set(list.map((s) => s.place))];
@@ -380,13 +382,14 @@ export async function publicWeek() {
           about: [s.place === main ? '' : s.place ? `This session is at ${s.place}.` : 'Location to come for this one.', s.note || ''].filter(Boolean).join(' ') || undefined,
           tag: s.level === 'all' && s.first_grade ? `${{ yellow: 'Yellow', red: 'Red', black: 'Black' }[groupOf(s.first_grade)]} so far` : undefined,
           location: s.place || (main ? 'Location to come' : undefined),
-          ...(left ? { spots: left } : { booked: true }),
-          waitlist: !left || undefined, late: +s.starts_at - CUTOFF <= +now || undefined,
+          ...(!left ? { booked: true } : on || s.counted ? { spots: left } : {}),
+          waitlist: (!left && (on || s.waitlist)) || undefined, late: (on && +s.starts_at - CUTOFF <= +now) || undefined,
         };
       }),
     };
   });
-  return { live: true, line: textLine() || undefined, full: rows.length > 0 && rows.every((s) => s.active >= s.spots), days };
+  if (!on) return rows.length || (await q('select 1 from slots limit 1')).length ? { live: true, days } : { live: false }; // nothing posted here yet: the site keeps the schedule in its own file
+  return { live: true, booking: true, line: textLine() || undefined, full: rows.length > 0 && rows.every((s) => s.active >= s.spots), days };
 }
 
 const openNow = async () => {
@@ -484,15 +487,11 @@ export async function tick() {
   await q('update phones set keeper=null, grade=null, parent=null, email=null, talk=null, talk_data=null where used_at < $1 and stopped_at is not null', [old]);
   await q('update inbound set body=null where at < $1 and body is not null', [new Date(+now - 24 * HOUR)]);
   await q('delete from inbound where at < $1', [new Date(+now - 7 * 24 * HOUR)]);
-  await q('delete from signins where until < $1', [now]);
+  await q('delete from setups s where until < $1 and not exists (select 1 from devices d where d.setup_id=s.id)', [now]);
   await q('delete from limits where slice < 0 or ctid in (select ctid from limits where split_part(k, \':\', array_length(string_to_array(k, \':\'), 1))::int * slice * 3600000 < $1)', [+now - 48 * HOUR]);
   await q('update heartbeat set at=$1', [now]); // last, so it only says all is well when it is
 }
 
 // ---------- Laurie's sign-in ----------
-export async function signinLink() {
-  const key = randomBytes(24).toString('base64url');
-  await q('insert into signins (h, until) values ($1,$2)', [mac(`signin:${key}`), new Date(+clock.now() + HOUR / 2)]);
-  return `${siteUrl()}/coach#${key}`;
-}
-export const useLink = async (key) => (await q('delete from signins where h=$1 and until > $2 returning h', [mac(`signin:${String(key ?? '').slice(0, 100)}`), clock.now()])).length === 1;
+// Mailed or texted to her: once, within half an hour
+export const signinLink = async () => (await makeLink('laurie', 'Laurie', { hours: 0.5, uses: 1 })).url.replace('?setup=', '#');

@@ -1,12 +1,13 @@
 import { createHmac } from 'node:crypto';
 import { handle, same, Say, siteUrl } from './_lib/http.js';
 import { onText } from './_lib/texts.js';
+import { bookingOn } from './_lib/core.js';
 import { flush } from './_lib/mail.js';
 
 // Where the text service hands over each text. Its signature proves the text really came through it
 export const POST = handle(async (request) => {
   const secret = process.env.TWILIO_AUTH_TOKEN;
-  if (process.env.TEXT_MODE !== 'live' || !secret) throw new Say(404, 'off', 'Texts are off.');
+  if (!bookingOn() || process.env.TEXT_MODE !== 'live' || !secret) throw new Say(404, 'off', 'Texts are off.');
   const raw = await request.text();
   if (raw.length > 20_000) throw new Say(413, 'big', 'Too long.');
   const p = new URLSearchParams(raw);

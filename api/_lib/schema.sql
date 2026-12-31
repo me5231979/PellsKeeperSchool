@@ -24,6 +24,10 @@ create table if not exists slots (
   created_at timestamptz not null default now()
 );
 create index if not exists slots_starts on slots (starts_at);
+alter table slots add column if not exists counted boolean not null default true;  -- false: she just called it open, so the site says Open and no number
+alter table slots add column if not exists was int;                               -- spots it had before it was booked, for when it opens again
+alter table slots add column if not exists waitlist boolean not null default false; -- full, and she'd take a waitlist
+alter table slots add column if not exists rev int not null default 0;              -- goes up with every change from her page, so two phones can't cross
 
 create table if not exists bookings (
   id text primary key,
@@ -90,8 +94,33 @@ create table if not exists families (
   unsub_at timestamptz    -- kept, so pasting the list again never brings someone back
 );
 
--- Laurie's sign-in links: each works once, for half an hour. Only a scrambled copy is kept
-create table if not exists signins (h text primary key, until timestamptz not null);
+-- Links that sign a phone in, and the phones they signed in. Only scrambled copies of either secret are kept
+create table if not exists setups (
+  id text primary key,
+  h text unique not null,
+  role text not null check (role in ('laurie', 'owner')),
+  name text not null,
+  until timestamptz not null,       -- shorter once it has been opened
+  uses int not null default 6,      -- Safari and the home-screen icon each count as one
+  opened_at timestamptz,
+  made_at timestamptz not null
+);
+create table if not exists devices (
+  h text primary key,
+  setup_id text not null references setups (id) on delete cascade, -- switching off a link's phones ends all of them
+  made_at timestamptz not null, seen_at timestamptz not null,
+  off_at timestamptz
+);
+
+-- What Laurie changed on her page, with how each session was before, so any of it can be undone
+create table if not exists changes (
+  id text primary key,
+  seq bigint generated always as identity,
+  at timestamptz not null,
+  what text not null,               -- our words for it. What she typed is never kept
+  before jsonb not null, after jsonb not null,
+  undone_at timestamptz
+);
 
 create table if not exists limits (
   k text not null, slice bigint not null, n int not null,

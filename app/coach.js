@@ -192,7 +192,7 @@ main.addEventListener('click', async (e) => {
   else if (d.back !== undefined) { draft = null; keepDraft(); draw(); $('#week').scrollIntoView({ block: 'center' }); }
   else if (d.signout !== undefined) { try { await press(b, () => api('coach', { action: 'signout' })); signin(); } catch (x) { fail(b, x); } }
   else if (d.sendlink !== undefined) { try { await press(b, () => api('coach', { action: 'sendlink' })); $('[data-sent]').hidden = false; } catch (x) { fail(b, x); } }
-  else if (d.again !== undefined) load();
+  else if (d.again !== undefined) window.location.reload();
 });
 main.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -225,18 +225,16 @@ main.addEventListener('submit', async (e) => {
 function signin(why = '') {
   show(`<h1>Sign in</h1><div class="card"><p>We’ll email you a link. Open it on this phone, and this phone stays signed in.</p><p class="say say-bad" role="alert" data-err${why ? '' : ' hidden'}>${esc(why)}</p><p class="say" data-sent hidden>Sent to Laurie’s email. Open it on this phone within half an hour.</p><button class="btn btn-red" data-sendlink>Email me my link</button></div>`);
 }
-async function load() {
-  try { week = await api('coach'); if (draft) drawDraft(); else draw(); } catch (e) { if (e.status === 401) signin(); else broken(e, load); }
+// The plain board (app/board.js) opens this one when online booking is switched on
+export async function start(first) {
+  if (first?.key) {
+    // The link works once, so a mail scanner that opens the page mustn't use it up. A person presses
+    show('<h1>Sign in</h1><div class="card"><p>Keep this phone signed in to your week?</p><p class="say say-bad" role="alert" data-err hidden></p><button class="btn btn-red" data-enter>Open my week</button></div>');
+    $('[data-enter]').addEventListener('click', async (e) => {
+      try { await press(e.target, () => api('coach', { action: 'signin', key: first.key })); window.location.replace('/coach'); } catch (x) { if (x.status === 401) signin(x.message); else fail(e.target, x); }
+    });
+  } else if (first?.week) { week = first.week; if (draft) drawDraft(); else draw(); } else signin();
 }
-const key = window.location.hash.slice(1);
-if (key) {
-  window.history.replaceState(null, '', '/coach'); // the key doesn't stay in the address bar or the history
-  // The link works once, so a mail scanner that opens the page mustn't use it up. A person presses
-  show('<h1>Sign in</h1><div class="card"><p>Keep this phone signed in to your week?</p><p class="say say-bad" role="alert" data-err hidden></p><button class="btn btn-red" data-enter>Open my week</button></div>');
-  $('[data-enter]').addEventListener('click', async (e) => {
-    try { await press(e.target, () => api('coach', { action: 'signin', key })); await load(); } catch (x) { if (x.status === 401) signin(x.message); else fail(e.target, x); }
-  });
-} else await load();
 const busyTyping = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
 // Coming back to the page: show what's new, unless Laurie is in the middle of something
 document.addEventListener('visibilitychange', () => { if (!document.hidden && week && !draft && !busyTyping()) api('coach').then((w) => { if (draft || busyTyping()) return; const keep = halfTyped(); week = w; draw(keep); }).catch(() => {}); });

@@ -1,10 +1,11 @@
 import { handle, json, same, Say } from './_lib/http.js';
-import { tick } from './_lib/core.js';
+import { tick, bookingOn } from './_lib/core.js';
 import { flush } from './_lib/mail.js';
 
 export const GET = handle(async (request) => {
   const s = process.env.CRON_SECRET || '';
   if (s.length < 16 || !same(request.headers.get('authorization') || '', `Bearer ${s}`)) throw new Say(401, 'cron', 'No.');
+  if (!bookingOn()) return json({ ok: true, off: true }); // nothing to remind anyone about
   let ticked = true;
   try { await tick(); } catch (e) { ticked = false; console.error(JSON.stringify({ tick: 'failed', kind: e.code || e.name })); }
   return json({ ok: ticked, sent: await flush(120, 35_000) }, ticked ? 200 : 500); // messages still go out

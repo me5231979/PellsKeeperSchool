@@ -90,7 +90,7 @@
       let action = '';
       if (s.late) action = s.booked ? '' : '<a class="btn btn-line" href="sms:+19083387026">Text Laurie</a>'; // too close to book online
       else if (s.booked && s.waitlist) action = `<button class="btn btn-line" type="button" data-req="${di}:${si}:w">Waitlist<span class="sr-only"> for ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
-      else if (!s.booked) action = `<button class="btn btn-line btn-line-red" type="button" data-req="${di}:${si}">${pt.live ? 'Book' : 'Request'}<span class="sr-only"> ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
+      else if (!s.booked) action = `<button class="btn btn-line btn-line-red" type="button" data-req="${di}:${si}">${pt.booking ? 'Book' : 'Request'}<span class="sr-only"> ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
       return `<li class="pt-session${s.booked ? ' is-booked' : ''}${s.about ? ' is-special' : ''}" data-level="${key}">
         <p class="pt-time">${esc(s.time)}</p>
         <div class="pt-info">
@@ -131,7 +131,8 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
     if (pt.live && !over) weekEl.textContent = span(dateOf(pt.days[0]), dateOf(pt.days[pt.days.length - 1]));
     else if (pt.weekOf) weekEl.textContent = `Week of ${pt.weekOf}`;
     weekEl.hidden = !weekEl.textContent;
-    if (pt.live) $('[data-pt-how]').textContent = 'This list is live. Book a time and it’s held for you right away. Laurie confirms with the location and a calendar hold.' + (pt.line ? ` Rather text? Send a day and time, like “Tuesday 5pm”, to ${pt.line}. Message and data rates may apply. Reply STOP to end.` : '');
+    if (pt.live && !pt.booking) $('[data-pt-how]').textContent = 'Laurie keeps this list up to date herself. Send a request and she’ll confirm by email or text before it’s booked.';
+    if (pt.booking) $('[data-pt-how]').textContent = 'This list is live. Book a time and it’s held for you right away. Laurie confirms with the location and a calendar hold.' + (pt.line ? ` Rather text? Send a day and time, like “Tuesday 5pm”, to ${pt.line}. Message and data rates may apply. Reply STOP to end.` : '');
     applyLevel(level);
     };
 
@@ -207,7 +208,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       const [di, si, w] = btn.dataset.req.split(':');
       const d = pt.days[+di];
       const s = d.sessions[+si];
-      if (pt.live) { window.PellsHold.open({ id: s.id, title: `${d.day} ${md(dateOf(d))} · ${s.time}`, sub: `${s.label || LEVELS[lvl(s)]} · ${s.location || d.location}`, waitlist: w === 'w' }, btn); return; }
+      if (pt.booking) { window.PellsHold.open({ id: s.id, title: `${d.day} ${md(dateOf(d))} · ${s.time}`, sub: `${s.label || LEVELS[lvl(s)]} · ${s.location || d.location}`, waitlist: w === 'w' }, btn); return; }
       current = { d, s, waitlist: w === 'w', name: s.label || LEVELS[lvl(s)] };
       opener = btn;
       $('[data-book-kind]').textContent = current.waitlist ? 'Join the waitlist' : 'Request a session';
@@ -265,7 +266,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       if (!want) return;
       window.history.replaceState(null, '', `${window.location.pathname}#private`);
       $('#private').scrollIntoView({ behavior: 'instant' });
-      const di = pt.live ? pt.days.findIndex((d) => d.sessions.some((s) => s.id === want)) : -1;
+      const di = pt.booking ? pt.days.findIndex((d) => d.sessions.some((s) => s.id === want)) : -1;
       const btn = di >= 0 && $(`[data-req^="${di}:${pt.days[di].sessions.findIndex((s) => s.id === want)}"]`, ptGrid);
       if (btn) openSheet(btn);
       else { const gone = $('[data-pt-gone]'); gone.hidden = false; }

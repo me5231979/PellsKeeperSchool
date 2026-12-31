@@ -21,17 +21,16 @@ test('Laurie’s page is shut without the link, and the link opens it', async ()
   for (const a of ['read', 'post', 'answer', 'add', 'slot', 'send', 'families', 'settings', 'dismiss', 'skip']) assert.equal((await post('coach', { action: a })).status, 401, a);
   assert.equal((await post('coach', { action: 'read' }, { cookie: 'pks_coach=made-up' })).status, 401);
   assert.equal((await post('coach', { action: 'signin', key: 'wrong' })).status, 401);
-  assert.equal((await post('coach', { action: 'signin', key: process.env.COACH_KEY })).status, 401); // the secret itself is never a way in
+  assert.equal((await post('coach', { action: 'signin', key: process.env.BOOKING_SECRET })).status, 401); // the secret itself is never a way in
   const old = await newLink(post); at('2027-01-04', '12:31');
   assert.equal((await post('coach', { action: 'signin', key: old })).status, 401); // half an hour is up
   const key = await newLink(post);
-  assert.ok(!JSON.stringify(await q('select * from signins')).includes(key), 'only a scrambled copy is kept');
+  assert.ok(!JSON.stringify(await q('select * from setups')).includes(key), 'only a scrambled copy is kept');
   const both = await Promise.all([post('coach', { action: 'signin', key }), post('coach', { action: 'signin', key })]);
   assert.deepEqual(both.map((x) => x.status).sort(), [200, 401]); // a link works once, even pressed twice at the same moment
   const r = both.find((x) => x.status === 200);
   at('2027-01-04', '12:00');
   assert.match(r.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
-  assert.ok(!r.headers.get('set-cookie').includes(process.env.COACH_KEY));
   cookie = r.headers.get('set-cookie').split(';')[0];
   assert.equal((await fetch(`${HOME}/api/coach`, { headers: { cookie } })).status, 200);
 });

@@ -5,7 +5,7 @@
 // and turns it into sessions. Laurie sees the result and can fix it before anything is posted.
 import { addDays, weekdayOfIso } from './time.js';
 
-const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+export const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
 const PLACES = [[/\btroy(\s+hill)?(\s+park)?\b/i, 'Troy Park'], [/\bcovenant(\s+park)?\b/i, 'Covenant Park'], [/\bcentennial(\s+(hs|high school))?\b/i, 'Centennial High School'], [/\bblandair(\s+park)?\b/i, 'Blandair Park'], [/\bsports\s*world\b/i, 'Sports World'], [/\bSAC\b/, 'SAC']];
@@ -24,7 +24,7 @@ export function placeFrom(text) {
 
 const nextDay = (from, want) => { for (let i = 0; i < 7; i++) { const d = addDays(from, i); if (weekdayOfIso(d).toLowerCase() === want) return d; } return from; };
 
-function dateFrom(line, today, last) {
+export function dateFrom(line, today, last) {
   const low = line.toLowerCase();
   const day = DAYS.find((d) => new RegExp(`\\b(${d}|${d.slice(0, 3)}|${{ tue: 'tues', wed: 'weds', thu: 'thurs?' }[d.slice(0, 3)] || d})\\b`).test(low));
   const md = low.match(new RegExp(`\\b${MONTH}\\s+(\\d{1,2})(st|nd|rd|th)?\\b`)) || low.match(/\b(\d{1,2})\/(\d{1,2})\b/);
@@ -44,7 +44,7 @@ function dateFrom(line, today, last) {
 const TIME = /^(?:so\s+)?(\d{1,2})(?::([0-5]\d))?\s*(am|pm|a\.m\.|p\.m\.)?(?=[\s.,:\-–]|$)/i;
 const RANGE = /^\d{1,2}(:\d\d)?\s*(am|pm)?\s*(-|–|to)\s*\d{1,2}(:\d\d)?\s*(am|pm)/i;
 
-function levelFrom(s) {
+export function levelFrom(s) {
   if (/\b(hs|high\s*school|seniors?|juniors?|college|black)\b/i.test(s)) return 'black';
   if (/\b(middle|ms|red)\b/i.test(s)) return 'red';
   if (/\b(elementary|elem|yellow)\b/i.test(s)) return 'yellow';
@@ -81,7 +81,7 @@ export function readWeek(text, today, openSpots = 5) {
         date: day, time: `${String(h).padStart(2, '0')}:${t[2] || '00'}`,
         level: levelFrom(plain), label,
         spots: full ? 0 : room ? Math.min(+room[1], 20) : openSpots,
-        guessed: !full && !room,
+        guessed: !full && !room, waitlist: /\bwait\s?list\b/i.test(plain),
         place: (own.length ? own : places).join(' or ') || null,
         price: plain.match(/\$\d+/)?.[0] || null,
         line,

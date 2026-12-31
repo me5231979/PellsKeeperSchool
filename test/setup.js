@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 process.env.DATABASE_URL ||= 'postgres://postgres@localhost:5499/pells_test';
 Object.assign(process.env, {
-  BOOKING_SECRET: 'test-secret-test-secret-test-secret', COACH_KEY: 'test-coach-key-test-coach-key-test-key', CRON_SECRET: 'test-cron-secret-test',
+  BOOKING_SECRET: 'test-secret-test-secret-test-secret', BOOKING: 'on', CRON_SECRET: 'test-cron-secret-test',
   VERCEL_ENV: 'development', STANDIN: '1', COACH_PHONE: '+14105550100', COACH_EMAIL: 'coach@example.com', SITE_URL: 'http://localhost:3999', MAIL_MODE: 'standin', TEXT_MODE: 'standin',
 });
 const { q } = await import('../api/_lib/db.js');

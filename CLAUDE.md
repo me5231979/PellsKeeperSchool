@@ -42,7 +42,7 @@ The person asking for changes is usually Laurie, who is not a developer. Keep re
 
 **Testimonials, FAQ, About**: edit the matching section in `index.html`. Keep quotes in the family's own words.
 
-**Once online booking is on**, the week isn't edited in `private-sessions.js`. Laurie posts it at `/coach` or by text, and that file is only the fallback.
+**Once Laurie's page is on**, the week isn't edited in `private-sessions.js`. Laurie runs it at `/coach` from her phone, and that file is only the fallback.
 
 ## Rules
 

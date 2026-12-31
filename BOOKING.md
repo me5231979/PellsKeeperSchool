@@ -1,3 +1,29 @@
+# Laurie's page, and online booking
+
+There are two switches, and the first works on its own.
+
+1. **Laurie's page** (`/coach`): with `DATABASE_URL` and `BOOKING_SECRET` set, Laurie runs the weekly schedule from her phone and the site shows it within seconds. Families still ask for a spot the way they do today. No emails or texts are sent, and nothing about families is kept.
+2. **Online booking**: add `BOOKING=on` and the rest of the list below. `/coach` becomes the full week, on the same schedule.
+
+## Laurie's page on its own
+
+| What | Where |
+|---|---|
+| The page | `coach.html`, `app/board.js` |
+| Reading "3 pm is booked" and a pasted week, by fixed rules | `api/_lib/hear.js`, `api/_lib/read-week.js` |
+| Making a change, the log, Undo | `api/_lib/board.js` |
+| Setup links and phones | `api/_lib/door.js` |
+
+- She sees every change with its day and date and presses Yes. A tap on a time changes it right away, with Undo.
+- Each change names the version it was looking at. If another phone got there first, nothing is changed and she's told.
+- The public list is kept by Vercel for 5 seconds. If the database can't be reached, Vercel hands out the last good list for up to two weeks, and after that the site uses `private-sessions.js`.
+- Nothing she types is kept, only our own words for what changed. The email to families opens in her own mail app; no addresses come near this site.
+- Until the first week is posted, the site goes on showing `private-sessions.js`.
+
+**Switching it on:** make the Neon project, run `schema.sql`, set the two settings for Production, and publish. Then `node tools/owner-link.mjs https://SITE` prints the owner's own setup link and one line of SQL to run. The owner opens the link, then **Phones > Make a setup link for Laurie**.
+
+**A setup link** is good for a week, and for one day after it's first opened. It works more than once in that day because an iPhone keeps Safari and a home-screen icon apart. **Lost phone:** Phones > Switch off, then make a new link.
+
 # Online booking
 
 Families hold a spot from the site, the Sunday email or a text. Laurie says yes or no from a text, an email or `/coach`. One table (`slots`) feeds the site, the email and the texts, so they always show the same times.
@@ -43,7 +69,8 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 | Name | What |
 |---|---|
 | `DATABASE_URL` | Neon's pooled address, ending `?sslmode=verify-full` |
-| `BOOKING_SECRET`, `COACH_KEY`, `CRON_SECRET` | Three different random strings: `openssl rand -hex 24` |
+| `BOOKING` | `on`. Without it only Laurie's page runs |
+| `BOOKING_SECRET`, `CRON_SECRET` | Two different random strings: `openssl rand -hex 24` |
 | `SITE_URL` | `https://pellskeeperschool.com`, no slash at the end |
 | `COACH_EMAIL`, `COACH_PHONE` | Where Laurie's requests go. Phone as `+19085550123` |
 | `MAIL_MODE` | `live`. Anything else writes emails down and sends nothing |
@@ -56,7 +83,7 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 
 - **A message didn't get through:** it's tried 6 times over about 17 hours, then shows on `/coach` with the family's number to text. Messages stuck for over an hour show there too.
 - **Laurie texts STOP or CANCEL by accident:** phone companies block the number. She gets an email about it, `/coach` says so, and START turns it back on.
-- **Laurie loses the phone:** change `COACH_KEY` and redeploy. Every phone is signed out. She asks for a new link on the next one.
+- **Laurie loses the phone:** the owner opens `/coach` and presses Switch off under Phones, or runs `update devices set off_at=now()` to sign every phone out. She asks for a new link on the next one.
 - **A link got out:** changing `BOOKING_SECRET` ends every link already sent. Families still have their emails.
 - **Turn booking off:** remove `DATABASE_URL` and redeploy. The home page goes back to the Request form.
 - **Undo a release:** in Vercel, Deployments, pick the one before and press Instant Rollback.
