@@ -317,8 +317,9 @@ export async function hear(text, picks = []) {
       const [s] = found;
       if (o.verb === 'move') {
         if (!o.to || !(o.to.day || o.to.time || o.to.place)) { missed.push(`Where should ${line(s).when} move to? Say it like “move Tuesday 3 pm to 4 pm”.`); continue; }
-        const from = isoDay(s.starts_at), hop = (weekday(o.to.day || from) + 6) % 7 - (weekday(from) + 6) % 7;
-        const same = addDays(from, hop); // "move Saturday 9 to Sunday" stays in that week
+        // Weeks run Sunday to Saturday, but "move Saturday 9 to Sunday" means the next day, not the Sunday before
+        const from = isoDay(s.starts_at), a = weekday(from), b = weekday(o.to.day || from);
+        const same = addDays(from, b === 0 && a > 3 ? 7 - a : b - a);
         const date = o.to.day && o.to.named && same >= today ? same : o.to.day || from, was = clockTime(s.starts_at).slice(-2);
         const time = o.to.time ? clock24(o.to.time, o.to.time.half || (o.to.time.h === 12 ? 'pm' : o.to.day ? undefined : was)) : clock24({ ...o.time, half: was });
         const at = eastern(date, time);

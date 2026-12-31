@@ -108,10 +108,10 @@
       </li>`;
     };
     let level = 'all';
-    // One week at a time, Monday to Sunday. Only weeks with something posted, and never one that's over
-    const mondayOf = (d) => { const x = new Date(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
-    const weekOf = (d) => { const x = dateOf(d); return x ? localISO(mondayOf(x)) : ''; };
-    const nowWeek = localISO(mondayOf(new Date(`${schoolToday}T12:00:00`)));
+    // One week at a time, Sunday to Saturday. Only weeks with something posted, and never one that's over
+    const sundayOf = (d) => { const x = new Date(d); x.setDate(x.getDate() - x.getDay()); return x; };
+    const weekOf = (d) => { const x = dateOf(d); return x ? localISO(sundayOf(x)) : ''; };
+    const nowWeek = localISO(sundayOf(new Date(`${schoolToday}T12:00:00`)));
     const weeksUp = () => [...new Set(pt.days.filter((d) => !isOver(d)).map(weekOf))].sort();
     let shown = null;
     const draw = () => {
