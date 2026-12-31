@@ -209,6 +209,7 @@ document.addEventListener('click', async (e) => {
   else if (d.switchoff) { if (b.dataset.sure) { try { const r = await api('coach', { action: 'switchoff', id: d.switchoff }); week = r.week; keepPlace(draw); toast('Switched off. That phone can’t change the site now.'); } catch (x) { await trouble(x); } } else { b.dataset.sure = '1'; b.textContent = 'Sure? Tap again'; } }
 });
 async function ask(btn) {
+  $('.toast')?.remove(); // the last change's Undo has nothing to do with this one
   try { heard = await press(btn, () => api('coach', { action: 'hear', text: said, picks })); keepPlace(draw); $('[data-heard]')?.scrollIntoView({ block: 'nearest' }); } catch (x) { await trouble(x); }
 }
 main.addEventListener('submit', async (e) => {
