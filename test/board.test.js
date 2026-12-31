@@ -210,6 +210,25 @@ test('the doors: no phone, no changes, and the booking half stays shut', async (
   assert.equal(state({ spots: 3, counted: true }), '3 spots left');
 });
 
+test('delete takes a time off her list for good: one, a whole day, or said out loud, and Undo brings it all back', async () => {
+  await reset();
+  const mine = async () => (await board()).slots.filter((s) => s.date === '2027-01-09').map((s) => [s.time, s.state]);
+  const all = await mine();
+  const day = (await board()).slots.filter((s) => s.date === '2027-01-09');
+  await apply([{ do: 'off', slot: day[2].id, rev: day[2].rev }], id());
+  await q("insert into bookings (id, slot_id, status, parent, phone, keeper, created_at, changed_at) values ('del-held',$1,'held','Dana','+14105550123','Maya',now(),now()), ('del-in',$1,'confirmed','Sam','+14105550144','Ivy',now(),now())", [day[0].id]);
+  for (const say of ['delete saturday', 'delete saturday 9, delete saturday 10, delete saturday 11']) assert.deepEqual((await hear(say)).ops.map((o) => [o.do, o.line.to]), [['delete', 'Deleted'], ['delete', 'Deleted'], ['delete', 'Deleted']], say);
+  assert.deepEqual((await hear('cancel saturday 9')).ops.map((o) => o.do), ['off']);
+  const said = await apply(flat(await hear('delete saturday')), id());
+  assert.deepEqual(await mine(), []);
+  assert.ok(!(await publicWeek()).days.some((d) => d.date === '2027-01-09'));
+  assert.deepEqual((await q("select id, status from bookings where id like 'del-%' order by id")).map((b) => b.status), ['declined', 'confirmed']);
+  await assert.rejects(apply([{ do: 'on', slot: day[0].id, rev: day[0].rev + 1 }], id()), /isn’t on the list/);
+  await undo(said.id);
+  assert.deepEqual(await mine(), [['9am', all[0][1]], ['10am', all[1][1]], ['11am', 'Off the site']]);
+  assert.equal((await q("select status from bookings where id='del-held'"))[0].status, 'held');
+  await q("delete from bookings where id like 'del-%'");
+});
 test('one day changed in one Save: its own place for each time, one off, one new, and Undo takes it all back', async () => {
   await reset();
   const mine = async () => (await board()).slots.filter((s) => s.date === '2027-01-09');

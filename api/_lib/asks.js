@@ -115,4 +115,5 @@ export async function tidy(opts) {
 export const forget = async (old = new Date(+clock.now() - KEEP)) => {
   await q('delete from bookings b using slots s where s.id=b.slot_id and s.starts_at < $1', [old]);
   await q('delete from changes where at < $1', [old]);
+  await q('delete from slots where gone and starts_at < $1', [old]);
 };
