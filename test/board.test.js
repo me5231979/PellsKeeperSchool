@@ -245,3 +245,18 @@ test('one day changed in one Save: its own place for each time, one off, one new
   await undo(said.id);
   assert.deepEqual((await mine()).map((s) => [s.time, s.place, s.state]), [['9am', 'Troy Park', 'Open'], ['10am', 'Troy Park', 'Open'], ['11am', 'Troy Park', 'Open']]);
 });
+
+test('several weeks up at once: a new one leaves the others alone, parents see them all, and a day that fits two weeks is asked about', async () => {
+  await reset();
+  const before = (await board()).slots.map((s) => [s.id, s.rev]);
+  await apply([['2027-01-11', '15:00'], ['2027-01-13', '16:00'], ['2027-01-31', '10:00']].map(([date, time]) => ({ do: 'add', date, time, level: 'red', place: 'Troy Park', spots: 3 })), id());
+  const now = (await board()).slots;
+  assert.deepEqual(now.filter((s) => before.some(([i]) => i === s.id)).map((s) => [s.id, s.rev]), before);
+  assert.deepEqual((await publicWeek()).days.map((d) => d.date), ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-09', '2027-01-11', '2027-01-13', '2027-01-31']);
+  assert.equal(await heard('next monday 3 pm is booked'), 'ASK Monday 1/4|Monday 1/11');
+  assert.equal(await heard('monday 1/11 3 pm is full'), 'Monday 1/11, 3pm 3 spots left>Booked');
+  at('2027-01-12', '10:00');
+  assert.deepEqual([...new Set((await board()).past.map((s) => s.date))], ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-09', '2027-01-11']);
+  assert.equal((await publicWeek()).days[0].date, '2027-01-13');
+  at('2027-01-04', '10:00');
+});

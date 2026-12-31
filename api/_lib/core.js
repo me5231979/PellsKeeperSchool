@@ -369,7 +369,7 @@ const slotsFrom = (from, to) => q(`select s.*, count(b.*) filter (where b.status
 export const bookingOn = () => process.env.BOOKING === 'on';
 export async function publicWeek() {
   const now = clock.now(), on = bookingOn();
-  const rows = (await slotsFrom(now, new Date(+now + 14 * 24 * HOUR))).filter((s) => !s.closed);
+  const rows = (await slotsFrom(now, new Date(+now + (on ? 14 : 60) * 24 * HOUR))).filter((s) => !s.closed);
   const days = [...Map.groupBy(rows, (s) => isoDay(s.starts_at))].map(([date, list]) => {
     const places = [...new Set(list.map((s) => s.place))];
     const main = places.length === 1 ? places[0] : list.map((s) => s.place).sort((a, b) => list.filter((s) => s.place === b).length - list.filter((s) => s.place === a).length)[0];
