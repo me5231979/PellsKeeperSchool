@@ -200,7 +200,7 @@ test('the doors: no phone, no changes, and the booking half stays shut', async (
   for (const a of ['post', 'send', 'families', 'answer', 'add', 'settings']) assert.equal((await post({ action: a }, boss.cookie)).status, 404, a);
   assert.equal((await post({ action: 'sendlink' })).status, 404);
   assert.equal((await post({ action: 'hear', text: '3pm booked' }, boss.cookie, { origin: 'https://evil.example' })).status, 403);
-  assert.equal((await fetch(`${HOME}/api/hold`, { method: 'POST', headers: { origin: HOME }, body: '{}' })).status, 404);
+  assert.equal((await fetch(`${HOME}/api/hold`, { method: 'POST', headers: { origin: HOME }, body: '{}' })).status, 400);
   const r = await (await post({ action: 'hear', text: 'tuesday 3 is booked' }, boss.cookie)).json();
   const did = await (await post({ action: 'do', id: id(), ops: r.ops.map(({ line, ...o }) => o) }, boss.cookie)).json();
   assert.equal(did.said.what, 'Tuesday 1/5, 3pm: Booked');

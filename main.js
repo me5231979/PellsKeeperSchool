@@ -131,7 +131,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
     if (pt.live && !over) weekEl.textContent = span(dateOf(pt.days[0]), dateOf(pt.days[pt.days.length - 1]));
     else if (pt.weekOf) weekEl.textContent = `Week of ${pt.weekOf}`;
     weekEl.hidden = !weekEl.textContent;
-    if (pt.live && !pt.booking) $('[data-pt-how]').textContent = 'Laurie keeps this list up to date herself. Send a request and she’ll confirm by email or text before it’s booked.';
+    if (pt.live && !pt.booking) $('[data-pt-how]').textContent = pt.ask ? 'This list is live. Ask for a time and it’s held for you while Laurie answers.' : 'Laurie keeps this list up to date herself. Send a request and she’ll confirm by email or text before it’s booked.';
     if (pt.booking) $('[data-pt-how]').textContent = 'This list is live. Book a time and it’s held for you right away. Laurie confirms with the location and a calendar hold.' + (pt.line ? ` Rather text? Send a day and time, like “Tuesday 5pm”, to ${pt.line}. Message and data rates may apply. Reply STOP to end.` : '');
     applyLevel(level);
     };
@@ -208,7 +208,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       const [di, si, w] = btn.dataset.req.split(':');
       const d = pt.days[+di];
       const s = d.sessions[+si];
-      if (pt.booking) { window.PellsHold.open({ id: s.id, title: `${d.day} ${md(dateOf(d))} · ${s.time}`, sub: `${s.label || LEVELS[lvl(s)]} · ${s.location || d.location}`, waitlist: w === 'w' }, btn); return; }
+      if (pt.booking || (pt.ask && s.id)) { window.PellsHold.open({ ask: !pt.booking, id: s.id, title: `${d.day} ${md(dateOf(d))} · ${s.time}`, sub: `${s.label || LEVELS[lvl(s)]} · ${s.location || d.location}`, waitlist: w === 'w' }, btn); return; }
       current = { d, s, waitlist: w === 'w', name: s.label || LEVELS[lvl(s)] };
       opener = btn;
       $('[data-book-kind]').textContent = current.waitlist ? 'Join the waitlist' : 'Request a session';
@@ -256,6 +256,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
         if (week && week.live) pt = { ...pt, ...week, weekOf: '' };
       } catch { /* keep what we have */ }
       draw();
+      if (pt.ask) window.PellsHold.mine($('[data-pt-mine]'));
     };
     // Someone took or gave back a spot: bring the list up to date
     document.addEventListener('pells:changed', load);
@@ -266,7 +267,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       if (!want) return;
       window.history.replaceState(null, '', `${window.location.pathname}#private`);
       $('#private').scrollIntoView({ behavior: 'instant' });
-      const di = pt.booking ? pt.days.findIndex((d) => d.sessions.some((s) => s.id === want)) : -1;
+      const di = pt.booking || pt.ask ? pt.days.findIndex((d) => d.sessions.some((s) => s.id === want)) : -1;
       const btn = di >= 0 && $(`[data-req^="${di}:${pt.days[di].sessions.findIndex((s) => s.id === want)}"]`, ptGrid);
       if (btn) openSheet(btn);
       else { const gone = $('[data-pt-gone]'); gone.hidden = false; }

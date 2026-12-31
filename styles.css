@@ -454,3 +454,8 @@ figure { margin: 0; }
 .sheet-done[hidden], .sheet-fields[hidden] { display: none; }
 .done-line { padding: 16px; border-radius: var(--radius-sm); background: #E6F4EA; color: #14532A; font-weight: 600; }
 .done-actions { display: grid; gap: 10px; }
+.pt-mine { display: grid; gap: 0; margin: 0 0 16px; padding: 14px 16px; border-radius: var(--radius-sm); background: #fff; border: 2px solid var(--ink); }
+.pt-mine h3 { font: 700 1.125rem/1.2 var(--font-body); text-transform: none; letter-spacing: 0; }
+.pt-mine a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 48px; padding: 8px 0; font-weight: 600; color: var(--ink); }
+.pt-mine a + a { border-top: 1px solid var(--line); }
+.pt-mine[hidden], [data-h-full][hidden], [data-h-see][hidden] { display: none; }

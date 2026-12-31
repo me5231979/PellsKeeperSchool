@@ -13,12 +13,20 @@ const HEAD = {
   cancelled: ['Canceled', 'gold', (b) => `${b.keeper}’s spot is given back.`],
   passed: ['Passed on', 'gold', () => 'The spot went to the next family.'],
 };
+// The small version: no emails go out, so this page is where the answer comes
+const ASK = {
+  held: ['Request sent', 'gold', (b) => `Laurie has it. The spot is held for ${b.keeper} while she answers. Her answer shows here.`],
+  confirmed: ['You’re in', 'good', (b) => `Laurie approved it. See ${b.keeper} there!`],
+  waiting: ['On the waitlist', 'gold', (b) => `If a spot opens for ${b.keeper}, Laurie will be in touch.`],
+  declined: ['Not this one', 'alert', (b) => `Laurie can’t take ${b.keeper} at that time. Pick another one.`],
+  cancelled: ['Canceled', 'gold', (b) => `${b.keeper}’s spot is given back.`],
+};
 const CHECK = {
   offered: ['Keep this spot?', 'alert', (b) => `It’s held for ${b.keeper} until ${b.until}. Press Keep the spot, and it goes to Laurie.`],
   passed: ['Not kept', 'gold', () => 'This spot wasn’t kept in time, so it’s open to everyone again.'],
 };
 const draw = (b) => {
-  const [title, look, words] = (b.check && CHECK[b.status]) || HEAD[b.status] || HEAD.passed;
+  const [title, look, words] = (b.check && CHECK[b.status]) || (b.ask && ASK[b.status]) || HEAD[b.status] || HEAD.passed;
   const live = ['held', 'confirmed', 'waiting', 'offered'].includes(b.status) && !b.over;
   show(`<h1>${b.over && b.status === 'confirmed' ? 'All done' : title}</h1>
     <div class="card card-${look}"><p>${esc(b.over ? 'This session has passed.' : words(b))}</p>${b.reason ? `<p>Laurie says: ${esc(b.reason)}</p>` : ''}
@@ -41,7 +49,15 @@ main.addEventListener('click', async (e) => {
     return;
   }
   if (!btn.dataset.do) return;
-  try { draw(await press(btn, () => api('booking', { t, action: btn.dataset.do }))); } catch (err) { const p = $('[data-err]'); p.textContent = err.message; p.hidden = false; p.scrollIntoView({ block: 'center' }); }
+  try { shown = await press(btn, () => api('booking', { t, action: btn.dataset.do })); last = JSON.stringify(shown); draw(shown); } catch (err) { const p = $('[data-err]'); p.textContent = err.message; p.hidden = false; p.scrollIntoView({ block: 'center' }); }
 });
-const load = async () => { try { draw(await api('booking', { t })); } catch (e) { broken(e, load); } };
+let last = '', shown = null;
+const load = async () => { try { shown = await api('booking', { t }); last = JSON.stringify(shown); draw(shown); } catch (e) { broken(e, load); } };
+// Waiting for Laurie: look again every 15 seconds while the page is open
+const again = async () => {
+  if (document.hidden || !shown?.ask || !['held', 'confirmed', 'waiting'].includes(shown.status) || $('[data-really]')?.hidden === false) return;
+  try { const b = await api('booking', { t }); if (JSON.stringify(b) !== last) { shown = b; last = JSON.stringify(b); draw(b); } } catch { /* next time */ }
+};
+setInterval(again, 15_000);
+document.addEventListener('visibilitychange', again);
 load();

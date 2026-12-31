@@ -15,7 +15,7 @@ export function ics(slot, booking, method, now) {
     'BEGIN:VEVENT', `UID:${booking.id}@pellskeeperschool.com`, `SEQUENCE:${slot.version * 2 + (method === 'CANCEL' ? 1 : 0)}`,
     `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(slot.starts_at)}`, `DTEND:${stamp(endOf(slot))}`,
     `SUMMARY:${text(`Keeper training: ${booking.keeper}`)}`, `LOCATION:${text(slot.place || '')}`,
-    `DESCRIPTION:${text('Pells Keeper School with Laurie. To change or cancel, use the link in your email or text.')}`,
+    `DESCRIPTION:${text('Pells Keeper School with Laurie. To change or cancel, open your booking page or text Laurie.')}`,
     `STATUS:${method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED'}`,
     ...(invite ? [`ORGANIZER;CN=Pells Keeper School:mailto:${addr()}`, `ATTENDEE;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:${booking.email}`] : []),
     'END:VEVENT', 'END:VCALENDAR', ''].map(fold).join('\r\n');
@@ -23,5 +23,5 @@ export function ics(slot, booking, method, now) {
 
 export const googleLink = (slot, booking) => `https://calendar.google.com/calendar/render?${new URLSearchParams({
   action: 'TEMPLATE', text: `Keeper training: ${booking.keeper}`, dates: `${stamp(slot.starts_at)}/${stamp(endOf(slot))}`,
-  location: slot.place || '', details: 'Pells Keeper School with Laurie. If the time or place changes, you’ll get an email.',
+  location: slot.place || '', details: 'Pells Keeper School with Laurie. If anything changes, Laurie will let you know.',
 })}`;

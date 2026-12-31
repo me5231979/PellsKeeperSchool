@@ -2,7 +2,7 @@
 
 There are two switches, and the first works on its own.
 
-1. **Laurie's page** (`/coach`): with `DATABASE_URL` and `BOOKING_SECRET` set, Laurie runs the weekly schedule from her phone and the site shows it within seconds. Families still ask for a spot the way they do today. No emails or texts are sent, and nothing about families is kept.
+1. **Laurie's page** (`/coach`): with `DATABASE_URL` and `BOOKING_SECRET` set, Laurie runs the weekly schedule from her phone and the site shows it within seconds. Families ask for a spot on the site, her phone gets an alert, and she approves or declines. No emails or texts are sent by the site. Until a phone of hers is signed in, the Request form opens the family's own texts or email, as before.
 2. **Online booking**: add `BOOKING=on` and the rest of the list below. `/coach` becomes the full week, on the same schedule.
 
 ## Laurie's page on its own
@@ -13,14 +13,19 @@ There are two switches, and the first works on its own.
 | Reading "3 pm is booked" and a pasted week, by fixed rules | `api/_lib/hear.js`, `api/_lib/read-week.js` |
 | Making a change, the log, Undo | `api/_lib/board.js` |
 | Setup links and phones | `api/_lib/door.js` |
+| A family's request, and giving it back | `api/_lib/asks.js`, `app/hold.js`, `booking.html` |
+| Alerts (web push) | `api/_lib/push.js`, `sw.js`, `app/coach.webmanifest` |
 
 - She sees every change with its day and date and presses Yes. A tap on a time changes it right away, with Undo.
 - Each change names the version it was looking at. If another phone got there first, nothing is changed and she's told.
 - The public list is kept by Vercel for 5 seconds. If the database can't be reached, Vercel hands out the last good list for up to two weeks, and after that the site uses `private-sessions.js`.
+- **Requests:** asking holds the spot with the session's row locked. It stays held until she answers or the session starts; one reminder goes out after three hours in the daytime. The family sees the answer on its own page and in “Your requests” on the schedule. At most 15 unanswered at once.
+- **Players by name:** “add Emma to Monday 4 pm”, “Emma cancelled Monday 4 pm”, or tap the session. `slots.spots` is every spot there is; her page and the site show what's left once names are counted. Names never go in `/api/week` or in an alert, and are deleted 30 days after the session.
+- **Alerts** need the page on the iPhone's home screen, iOS 16.4 or newer, and a yes from her. The key pair comes out of `BOOKING_SECRET`; changing it means turning alerts on again.
 - Nothing she types is kept, only our own words for what changed. The email to families opens in her own mail app; no addresses come near this site.
 - Until the first week is posted, the site goes on showing `private-sessions.js`.
 
-**Switching it on:** make the Neon project, run `schema.sql`, set the two settings for Production, and publish. Then `node tools/owner-link.mjs https://SITE` prints the owner's own setup link and one line of SQL to run. The owner opens the link, then **Phones > Make a setup link for Laurie**.
+**Switching it on:** make the Neon project, run `schema.sql`, set the two settings and `CRON_SECRET` (for the reminder and the 30-day clean-up) for Production, and publish. Then `node tools/owner-link.mjs https://SITE` prints the owner's own setup link and one line of SQL to run. The owner opens the link, then **Phones > Make a setup link for Laurie**.
 
 **A setup link** is good for a week, and for one day after it's first opened. It works more than once in that day because an iPhone keeps Safari and a home-screen icon apart. **Lost phone:** Phones > Switch off, then make a new link.
 
@@ -59,6 +64,8 @@ If booking isn't switched on, or the database can't be reached, the home page sh
 - Texts stop at `TEXT_CAP` parts a day (150), so a flood can't run up a bill. Emails carry on.
 
 ## Switching it on
+
+`privacy.html` describes the small version. Before `BOOKING=on`, bring back the words about emails and texts, and the Text terms: they're in commit 927ef48.
 
 1. Make a Neon project for the live site and run `api/_lib/schema.sql` in it. Running it again is safe.
 2. In Vercel, Settings > Environment Variables, Production only, add the list below.

@@ -14,6 +14,33 @@ window.PellsHold = (() => {
   let opener = null;
   let busy = false;
 
+  // The small version: the answer shows on the family's own page, so this phone remembers which ones are theirs
+  const MINE = 'pks-asks';
+  const mineOf = () => { try { return JSON.parse(localStorage.getItem(MINE) || '[]').filter((x) => x && typeof x.t === 'string' && x.until > Date.now()).slice(-6); } catch { return []; } };
+  const keepMine = (list) => { try { localStorage.setItem(MINE, JSON.stringify(list)); } catch { /* storage off */ } };
+  const SAY = { held: ['Waiting for Laurie', 'few'], confirmed: ['Approved', 'open'], waiting: ['On the waitlist', 'few'], declined: ['Not this one', 'booked'], off: ['Session is off', 'booked'] };
+  const mine = async (box) => {
+    const list = mineOf();
+    if (!list.length || !box) { if (box) box.hidden = true; return; }
+    const seen = await Promise.all(list.map(async (x) => {
+      try {
+        const r = await fetch('/api/booking', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: x.t }), signal: AbortSignal.timeout(8000) });
+        const b = await r.json();
+        return r.ok && !b.over && SAY[b.status] ? { ...x, b } : r.ok || r.status === 404 ? null : { ...x };
+      } catch { return { ...x }; }
+    }));
+    keepMine(seen.filter(Boolean).map(({ b, ...x }) => x));
+    const rows = seen.filter((x) => x && x.b);
+    box.textContent = ''; box.hidden = !rows.length;
+    if (!rows.length) return;
+    box.append(Object.assign(document.createElement('h3'), { textContent: 'Your requests' }));
+    rows.forEach(({ t, b }) => {
+      const a = Object.assign(document.createElement('a'), { href: `/booking#${t}` });
+      a.append(Object.assign(document.createElement('span'), { textContent: `${b.keeper}, ${b.when}` }), Object.assign(document.createElement('span'), { className: `pill pill-${SAY[b.status][1]}`, textContent: SAY[b.status][0] }));
+      box.append(a);
+    });
+  };
+
   const saved = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
   const tell = (text, field) => {
     const p = $('[data-h-error]');
@@ -28,8 +55,8 @@ window.PellsHold = (() => {
     }
   };
   const label = () => {
-    $('[data-h-kind]').textContent = now.waitlist ? 'Join the waitlist' : 'Book a session';
-    $('[data-h-send]').textContent = busy ? 'One second…' : now.waitlist ? 'Join the waitlist' : 'Hold my spot';
+    $('[data-h-kind]').textContent = now.waitlist ? 'Join the waitlist' : now.ask ? 'Ask for a spot' : 'Book a session';
+    $('[data-h-send]').textContent = busy ? 'One second…' : now.waitlist ? 'Join the waitlist' : now.ask ? 'Send request' : 'Hold my spot';
     $('[data-h-send]').disabled = busy;
   };
 
@@ -40,12 +67,14 @@ window.PellsHold = (() => {
     REMEMBER.forEach((k) => { if (!form.elements[k].value && old[k]) form.elements[k].value = k === 'grade' ? String(old[k]).replace(/(st|nd|rd|th) grade$/, '') : old[k]; });
     $('[data-h-title]').textContent = now.title;
     $('[data-h-sub]').textContent = now.sub;
+    dlg.querySelectorAll('[data-h-full]').forEach((el) => { el.hidden = !!now.ask; });
+    $('[data-h-see]').hidden = true;
     $('[data-h-fields]').hidden = false;
     $('[data-h-done]').hidden = true;
     tell('');
     label();
     if (!dlg.open) dlg.showModal();
-    (REMEMBER.map((k) => form.elements[k]).find((el) => !el.value) ? form.elements.keeper : $('[data-h-send]')).focus({ preventScroll: true }); // a family we know still sees the day and time first
+    (REMEMBER.filter((k) => !now.ask || k !== 'email').map((k) => form.elements[k]).find((el) => !el.value) ? form.elements.keeper : $('[data-h-send]')).focus({ preventScroll: true }); // a family we know still sees the day and time first
   };
   const close = () => { if (!busy) dlg.close(); };
   dlg.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
@@ -62,7 +91,7 @@ window.PellsHold = (() => {
     if (busy) return;
     const f = form.elements;
     const val = (k) => f[k].value.trim();
-    const bad = ['keeper', 'grade', 'parent', 'email', 'phone'].find((k) => !val(k) || (OK[k] && !OK[k](val(k))));
+    const bad = ['keeper', 'grade', 'parent', 'email', 'phone'].filter((k) => !now.ask || k !== 'email').find((k) => !val(k) || (OK[k] && !OK[k](val(k))));
     if (bad) { tell(WORDS[bad], bad); return; }
     try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...Object.fromEntries(REMEMBER.map((k) => [k, val(k)])) })); } catch { /* storage off */ }
     busy = true; tell(''); label();
@@ -78,6 +107,19 @@ window.PellsHold = (() => {
     busy = false;
     if (status === 200) {
       const waiting = data.status === 'waiting';
+      if (now.ask) {
+        $('[data-h-kind]').textContent = waiting ? 'On the waitlist' : 'Request sent';
+        $('[data-h-done-line]').textContent = waiting ? `${val('keeper')} is on the waitlist.` : 'Laurie has your request.';
+        $('[data-h-done-next]').textContent = waiting ? 'If a spot opens, Laurie will be in touch.' : `The spot is held for ${val('keeper')} while she answers. Her answer shows on this site: come back to the list, or keep this page.`;
+        const see = $('[data-h-see]');
+        see.hidden = !data.t;
+        if (data.t) { see.href = `/booking#${data.t}`; keepMine([...mineOf().filter((x) => x.t !== data.t), { t: data.t, until: Date.now() + 45 * 86400000 }]); }
+        $('[data-h-fields]').hidden = true;
+        $('[data-h-done]').hidden = false;
+        $('[data-h-done]').focus();
+        document.dispatchEvent(new CustomEvent('pells:changed'));
+        return;
+      }
       $('[data-h-kind]').textContent = waiting ? 'On the waitlist' : 'Spot held';
       $('[data-h-done-line]').textContent = waiting ? `${val('keeper')} is on the waitlist.` : `${val('keeper')}’s spot is held. It’s off the list for everyone else.`;
       $('[data-h-done-next]').textContent = waiting
@@ -89,7 +131,10 @@ window.PellsHold = (() => {
       document.dispatchEvent(new CustomEvent('pells:changed'));
       return;
     }
-    if (data.error === 'taken') {
+    if (data.error === 'taken' && now.ask && !data.waitlist) {
+      tell('Someone just took the last spot. Close this and pick another time.');
+      document.dispatchEvent(new CustomEvent('pells:changed'));
+    } else if (data.error === 'taken') {
       now.waitlist = true;
       tell('Someone just took the last spot. You can join the waitlist with the same details.');
       document.dispatchEvent(new CustomEvent('pells:changed'));
@@ -97,5 +142,5 @@ window.PellsHold = (() => {
     else tell(data.message || 'Something went wrong. Try again in a minute, or text Laurie at (908) 338-7026.', data.field);
     label();
   });
-  return { open };
+  return { open, mine };
 })();

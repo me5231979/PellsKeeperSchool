@@ -144,3 +144,16 @@ html:has(.app) { scroll-behavior: auto; }
 .board-sheet h2 small { font: 600 1rem/1 var(--font-body); color: var(--muted); }
 .board-sheet output { min-width: 48px; }
 .is-offline::before { content: 'No signal. Changes won’t go through until you’re back online.'; position: sticky; top: 0; z-index: 70; display: block; padding: 12px 16px; background: #8E1717; color: #fff; font-weight: 600; text-align: center; }
+
+/* Requests, who's in, and what to do next */
+.req { border: 2px solid var(--red); }
+.req h2, .next h2, .bell h2 { font: 800 1.75rem/1.1 var(--font-display); }
+.req h2 small { font: 600 1rem/1 var(--font-body); color: var(--muted); }
+.req-kind { font: 700 .8125rem/1 var(--font-body); color: var(--red-ink); }
+.req-when { font: 700 1.25rem/1.2 var(--font-body); color: var(--ink); }
+.req.is-new { box-shadow: 0 0 0 4px var(--gold); }
+.req .link, .next .link { min-height: 44px; }
+.next { border: 2px solid var(--ink); }
+.tap-who { grid-column: 1 / -1; padding: 0 18px 12px; margin-top: -8px; font-size: .9375rem; line-height: 1.4; color: var(--ink); }
+.roster { display: grid; gap: 12px; }
+.who-do { display: flex; gap: 8px; }

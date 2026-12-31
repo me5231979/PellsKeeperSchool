@@ -3,6 +3,8 @@ import * as door from './_lib/door.js';
 import * as boards from './_lib/board.js';
 import { hear, weekPlan } from './_lib/hear.js';
 import * as core from './_lib/core.js';
+import { publicKey, keep, isOn, alert } from './_lib/push.js';
+import { forget } from './_lib/asks.js';
 import { q, tx } from './_lib/db.js';
 import { write, flush } from './_lib/mail.js';
 import { readWeek } from './_lib/read-week.js';
@@ -11,14 +13,14 @@ import { clock, isoDay } from './_lib/time.js';
 // Laurie's page. While online booking is off it's a plain board for the schedule; with it on, it's the full week.
 const full = () => { if (!core.bookingOn()) throw new Say(404, 'off', 'Online booking isn’t switched on.'); };
 const view = async (me) => ({
-  ...(core.bookingOn() ? { booking: true, ...(await core.coachWeek()) } : await boards.board()),
+  ...(core.bookingOn() ? { booking: true, ...(await core.coachWeek()) } : { ...(await boards.board()), alerts: { key: publicKey(), on: await isOn(me.h) } }),
   site: process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : siteUrl()), // for families, so never a preview's own address
   me: { role: me.role, name: me.name, setup: me.id },
   ...(me.role === 'owner' ? { phones: await door.phones() } : {}),
 });
 
 // Each visit renews the phone's sign-in, so it only runs out after more than a year away
-export const GET = handle(async (request) => { const me = await door.who(request); return json(await view(me), 200, { 'set-cookie': door.stay(me.value) }); });
+export const GET = handle(async (request) => { const me = await door.who(request); if (!core.bookingOn()) await forget(); return json(await view(me), 200, { 'set-cookie': door.stay(me.value) }); });
 
 export const POST = handle(async (request) => {
   const d = await body(request, 40_000);
@@ -42,6 +44,11 @@ export const POST = handle(async (request) => {
     if (d.action === 'switchoff' && String(d.id) === me.id) throw new Say(400, 'self', 'That’s the phone you’re on.');
     const link = d.action === 'invite' ? await door.makeLink('laurie', 'Laurie’s phone') : await door.switchOff(String(d.id ?? ''));
     return json({ ok: true, link: link?.url, week: await view(me) });
+  }
+  if (d.action === 'alerts') { // this phone said yes. The first one goes out right away, so she sees that they work
+    await keep(me.h, d.sub);
+    const sent = d.quiet === true ? null : await alert({ title: 'Alerts are on', body: 'This is how a new request will look.', url: '/coach', tag: 'hello' }, { device: me.h });
+    return json({ ok: true, sent, week: await view(me) });
   }
   if (['hear', 'week', 'do', 'undo'].includes(d.action)) {
     if (core.bookingOn()) throw new Say(409, 'on', 'Online booking is on now. Reload this page.');

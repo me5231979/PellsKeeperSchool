@@ -388,7 +388,9 @@ export async function publicWeek() {
       }),
     };
   });
-  if (!on) return rows.length || (await q('select 1 from slots limit 1')).length ? { live: true, days } : { live: false }; // nothing posted here yet: the site keeps the schedule in its own file
+  // Families can ask from the site once Laurie's own phone is there to hear about it. Until then the form opens their texts or email, as before
+  const ask = !on && (await q("select 1 from devices d join setups s on s.id=d.setup_id where s.role='laurie' and d.off_at is null limit 1")).length > 0;
+  if (!on) return rows.length || (await q('select 1 from slots limit 1')).length ? { live: true, ...(ask && { ask }), days } : { live: false }; // nothing posted here yet: the site keeps the schedule in its own file
   return { live: true, booking: true, line: textLine() || undefined, full: rows.length > 0 && rows.every((s) => s.active >= s.spots), days };
 }
 

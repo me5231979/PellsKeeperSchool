@@ -314,6 +314,7 @@
         </div>
 
         <p class="pt-tell" data-pt-loading>Loading this week’s times…</p>
+        <div class="pt-mine" data-pt-mine aria-live="polite" hidden></div>
         <p class="pt-tell" data-pt-gone role="status" hidden>That time isn’t open anymore. Here’s what is.</p>
         <p class="pt-tell" data-pt-full hidden><strong>Every spot is booked.</strong> Join a waitlist below. If a spot opens, it’s held for you while you answer.</p>
 
@@ -678,7 +679,7 @@
           <label for="h-parent">Your name</label>
           <input id="h-parent" name="parent" maxlength="60" autocomplete="name" required>
         </div>
-        <div class="field">
+        <div class="field" data-h-full>
           <label for="h-email">Email <span class="opt">(your confirmation goes here)</span></label>
           <input id="h-email" name="email" type="email" maxlength="254" autocomplete="email" inputmode="email" required>
         </div>
@@ -686,17 +687,18 @@
           <label for="h-phone">Cell phone</label>
           <input id="h-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" inputmode="tel" required>
         </div>
-        <label class="tick"><input type="checkbox" name="texts"><span>Text me about my bookings too. Message and data rates may apply. How often depends on what you book. Reply STOP to end, HELP for help.</span></label>
-        <label class="tick"><input type="checkbox" name="weekly"><span>Email me the open times every Sunday.</span></label>
+        <label class="tick" data-h-full><input type="checkbox" name="texts"><span>Text me about my bookings too. Message and data rates may apply. How often depends on what you book. Reply STOP to end, HELP for help.</span></label>
+        <label class="tick" data-h-full><input type="checkbox" name="weekly"><span>Email me the open times every Sunday.</span></label>
         <div class="trap" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
         <p class="error" data-h-error role="alert" hidden></p>
         <button class="btn btn-red btn-block" type="submit" data-h-send>Hold my spot</button>
-        <p class="sheet-note">No payment now. Laurie uses these details only for your booking, and they’re deleted 30 days after the session. <a href="/privacy">Privacy</a> · <a href="/privacy#terms">Text terms</a></p>
+        <p class="sheet-note">No payment now. Laurie uses these details only for your booking, and they’re deleted 30 days after the session. <a href="/privacy">Privacy</a><span data-h-full> · <a href="/privacy#terms">Text terms</a></span></p>
       </div>
       <div class="sheet-done" data-h-done tabindex="-1" hidden>
         <p class="done-line" data-h-done-line></p>
         <p data-h-done-next></p>
         <div class="done-actions">
+          <a class="btn btn-red" data-h-see hidden>See the answer</a>
           <button class="btn btn-dark" type="button" data-h-close>Done</button>
         </div>
       </div>

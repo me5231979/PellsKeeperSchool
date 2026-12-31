@@ -1,11 +1,13 @@
 // Laurie's page. A tap marks a time booked, a sentence does the same, and both show on the site within seconds.
 // When online booking is switched on, this hands over to the full week in coach.js.
-import { $, $$, esc, main, newIdem, api, press, show } from './kit.js';
+import { $, $$, esc, main, newIdem, api, press, show, phone } from './kit.js';
 
 const url = new URL(window.location.href);
 let key = url.searchParams.get('setup');
 const mailed = window.location.hash.slice(1); // a link from an email or a text, once booking is on
 const onHome = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+let asked = url.searchParams.get('r'); // an alert opened this, about one request
+let next = null; // what she may want to do after a change: tell a family, or fill the spot
 let week = null, view = 'list', heard = null, picks = [], plan = null, emailWeek = null;
 const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* storage off */ } } };
 const TYPED = 'pks-new-week';
@@ -26,11 +28,84 @@ function toast(text, { undo, bad } = {}) {
   hush = setTimeout(() => el.remove(), undo || bad ? 12_000 : 5_000);
 }
 
+// ---------- Who's in ----------
+const gradeOf = (g) => (g === 'College' ? 'college' : g === 'K' ? 'kindergarten' : g ? `grade ${g}` : '');
+const at = (s) => `${s.day}, ${s.time}`;
+const requests = () => week.slots.flatMap((s) => (s.closed ? [] : s.people.filter((p) => p.status === 'held').map((p) => ({ s, p }))));
+const card = ({ s, p }) => `<section class="card req" id="r-${esc(p.id)}"><p class="req-kind">New request</p><h2>${esc(p.keeper)} <small>${esc(gradeOf(p.grade))}</small></h2>
+  <p class="req-when">${esc(at(s))}</p><p>${esc([s.what, s.place].filter(Boolean).join(', '))}</p><p class="muted">From ${esc(p.parent || 'a family')}${p.phone ? `, <a href="tel:${esc(p.phone)}">${esc(phone(p.phone))}</a>` : ''}</p>
+  <div class="row"><button type="button" class="btn btn-red" data-ok="${esc(p.id)}">Approve</button><button type="button" class="btn btn-ghost-dark" data-nope="${esc(p.id)}">Decline</button></div>
+  ${s.spots > 0 ? `<button type="button" class="link" data-ok="${esc(p.id)}" data-fill>Approve, and that fills it</button>` : ''}</section>`;
+const whoLine = (s) => {
+  const inn = s.people.filter((p) => p.status === 'confirmed').map((p) => esc(p.keeper)), ask = s.people.filter((p) => p.status === 'held').map((p) => `${esc(p.keeper)} (asked)`), wait = s.people.filter((p) => p.status === 'waiting').map((p) => esc(p.keeper));
+  return s.people.length ? `<p class="tap-who">${[...inn, ...ask].join(', ')}${wait.length ? `${inn.length + ask.length ? '<br>' : ''}Waitlist: ${wait.join(', ')}` : ''}</p>` : '';
+};
+// A message that's ready to go from her own phone. She picks who gets it and presses send
+const sms = (to, body) => `sms:${to || ''}${to ? '?' : ''}&body=${encodeURIComponent(body)}`;
+const first = (n) => String(n || '').split(' ')[0];
+const textTo = (p, words) => (p.phone ? { label: `Text ${first(p.parent) || `${p.keeper}’s family`}`, href: sms(p.phone, `Hi${p.parent ? ` ${first(p.parent)}` : ''}, ${words}\n\nLaurie`) } : null);
+const where = (s) => (s.place ? ` at ${s.place}` : '');
+function afterThat(ops, old) {
+  const was = (id) => { for (const s of old.slots) { const p = s.people.find((x) => x.id === id); if (p) return { s, p }; } return null; };
+  const now = (s) => week.slots.find((x) => x.id === s.id) || s;
+  const site = `${week.site}/#private`, texts = [];
+  let title = '', opened = null;
+  for (const o of ops) {
+    const h = o.person && was(o.person), s = h ? now(h.s) : week.slots.find((x) => x.id === o.slot);
+    if (o.do === 'yes') { title ||= `${h.p.keeper} is in`; texts.push(textTo(h.p, `${h.p.keeper} is in for ${at(s)}${where(s)}. See you there!`)); }
+    else if (o.do === 'give') { title ||= `${h.p.keeper} got the spot`; texts.push(textTo(h.p, `a spot opened up and ${h.p.keeper} is in for ${at(s)}${where(s)}. See you there!`)); }
+    else if (o.do === 'no') { title ||= `Declined. The spot is open again`; texts.push(textTo(h.p, `I can’t fit ${h.p.keeper} in on ${at(s)}. Here’s what’s still open: ${site}`)); }
+    else if (o.do === 'leave' && h.p.status !== 'waiting') { title ||= `${h.p.keeper} is out. The spot is open`; opened = s; }
+    else if (o.do === 'off' || o.do === 'edit') {
+      const b = old.slots.find((x) => x.id === o.slot), moved = s && b && (b.at !== s.at || b.place !== s.place);
+      if (!b?.people.length || (o.do === 'edit' && !moved)) continue;
+      title ||= o.do === 'off' ? 'These families were in it' : 'These families should know';
+      texts.push(...b.people.filter((p) => p.status === 'confirmed').map((p) => textTo(p, o.do === 'off' ? `${at(b)} is off, sorry. Here’s what’s still open: ${site}` : `${p.keeper}’s session on ${at(b)} is now ${at(s)}${where(s)}.`)));
+    }
+  }
+  const give = opened ? opened.people.filter((p) => p.status === 'waiting') : [];
+  const list = texts.filter(Boolean);
+  if (opened && opened.spots > 0) list.push({ label: 'Text a family that it’s open', href: sms('', `A spot just opened: ${at(opened)}, ${opened.what}${where(opened)}. First to ask gets it: ${site}`) });
+  next = title && (list.length || give.length) ? { title, texts: list, give } : null;
+}
+const nextCard = () => (next ? `<section class="card next"><h2>${esc(next.title)}</h2>${next.give.length ? `<p>On the waitlist: ${next.give.map((p) => esc(p.keeper)).join(', ')}</p>` : ''}<div class="stack">
+  ${next.give.map((p) => `<button type="button" class="btn btn-red" data-give="${esc(p.id)}">Give ${esc(p.keeper)} the spot</button>`).join('')}
+  ${next.texts.map((t) => `<a class="btn btn-ghost-dark" href="${esc(t.href)}">${esc(t.label)}</a>`).join('')}<button type="button" class="link" data-nextdone>Done</button></div>${next.texts.length ? '<p class="muted">Opens a text that’s already written. You press send.</p>' : ''}</section>` : '');
+
+// ---------- Alerts on this phone ----------
+let worker = null;
+const canAlert = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const bytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function ready() {
+  if (!('serviceWorker' in navigator)) return;
+  try { worker = await navigator.serviceWorker.register('/sw.js', { scope: '/coach' }); } catch { return; }
+  if (canAlert() && Notification.permission === 'granted') {
+    try { const sub = await worker.pushManager.getSubscription(); if (!sub || !week.alerts.on) await subscribe(true); } catch { /* the card stays up */ }
+  }
+}
+async function subscribe(quietly) {
+  await navigator.serviceWorker.ready;
+  let sub = await worker.pushManager.getSubscription();
+  const key = bytes(week.alerts.key), mine = sub && new Uint8Array(sub.options.applicationServerKey || []);
+  if (sub && (mine.length !== key.length || mine.some((b, i) => b !== key[i]))) { await sub.unsubscribe(); sub = null; }
+  sub ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const r = await api('coach', { action: 'alerts', sub: sub.toJSON(), quiet: quietly });
+  week = r.week;
+  if (quietly) { if (quiet()) keepPlace(draw); } else { keepPlace(draw); toast(r.sent ? 'Alerts are on. One should pop up now.' : 'Alerts are on, but the first one didn’t go out. Try “Send me a test” below.', { bad: !r.sent }); }
+}
+const bell = () => {
+  if (!week.alerts) return '';
+  if (canAlert() && Notification.permission === 'granted' && week.alerts.on) return '';
+  if (!canAlert()) return onHome ? '<div class="card card-gold"><p><strong>No alerts on this phone yet.</strong> They need iOS 16.4 or newer. New requests still show here.</p></div>' : '';
+  if (Notification.permission === 'denied') return '<div class="card card-gold"><p><strong>Alerts are off.</strong> On your iPhone, open Settings, then Notifications, then Pells week, and turn on Allow Notifications.</p></div>';
+  return '<section class="card card-gold bell"><h2>Hear about new requests</h2><button type="button" class="btn btn-red" data-bell>Turn on alerts</button></section>';
+};
+
 // ---------- The list ----------
 const row = (s) => `<li class="tap${s.closed ? ' is-off' : s.spots === 0 ? ' is-booked' : ''}">
   <button type="button" class="tap-main" data-tap="${esc(s.id)}" aria-label="${esc(`${s.day}, ${s.time}, ${s.what}. ${s.state}. ${s.closed ? 'Tap to put it back.' : s.spots === 0 ? 'Tap to open it.' : 'Tap to mark it booked.'}`)}">
     <span class="tap-time">${esc(s.time)}</span><span class="tap-what">${esc(s.what)}</span><span class="pill ${pillOf(s)}">${esc(s.state)}</span></button>
-  <button type="button" class="tap-more" data-more="${esc(s.id)}" aria-label="${esc(`Change ${s.day}, ${s.time}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></li>`;
+  <button type="button" class="tap-more" data-more="${esc(s.id)}" aria-label="${esc(`Change ${s.day}, ${s.time}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>${whoLine(s)}</li>`;
 const day = (list) => {
   const places = [...new Set(list.filter((s) => !s.closed).map((s) => s.place || 'No place yet'))];
   return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}</p><ul class="taps">${list.map(row).join('')}</ul></section>`;
@@ -51,12 +126,16 @@ const phones = () => (week.phones ? `<details class="card fold-card"><summary><s
 function draw() {
   const days = [...Map.groupBy(week.slots, (s) => s.date).values()];
   document.body.classList.add('is-board');
+  const reqs = requests();
+  if (navigator.setAppBadge) (reqs.length ? navigator.setAppBadge(reqs.length) : navigator.clearAppBadge()).catch(() => {});
   show(`<h1>My week</h1>
-    <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="3 pm is booked" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
-      <button class="btn btn-red" type="submit">Check it</button><p class="muted">To talk, tap the box, then the microphone on your keyboard.</p>${heardCard()}</form>
+    ${bell()}${nextCard()}${reqs.map(card).join('')}
+    <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
+      <button class="btn btn-red" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>${heardCard()}</form>
     ${days.length ? `<p class="hint">Or tap a time when it’s booked. Tap again to open it.</p>${days.map(day).join('')}` : '<div class="card"><p><strong>No times are on the site right now.</strong> Families see “Ask for this week’s times”. Put up your week below.</p></div>'}
     <div class="stack"><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a></div>
     ${week.changes.length ? `<details class="card fold-card"><summary><strong>What changed</strong></summary><ul class="log">${week.changes.map((c) => `<li><div>${esc(c.what)}<small>${esc(clock(c.at))}${c.undone ? ', undone' : ''}</small></div>${c.undone ? '' : `<button class="btn btn-line" type="button" data-undo="${esc(c.id)}">Undo</button>`}</li>`).join('')}</ul></details>` : ''}
+    ${week.alerts?.on ? '<button type="button" class="link" data-ring>Send me a test alert</button>' : ''}
     ${phones()}`);
 }
 const redraw = () => (view === 'week' ? drawWeek() : view === 'email' ? drawEmail() : draw());
@@ -67,11 +146,12 @@ let sending = false;
 async function send(ops, { from } = {}) {
   if (sending) return false;
   sending = true; from?.classList.add('is-busy');
+  const old = week;
   try {
     const r = await api('coach', { action: 'do', id: newIdem(), ops });
-    week = r.week; heard = null; picks = []; plan = null;
-    keepPlace(redraw);
-    toast(`${r.said.what}. It’s on the site.`, { undo: r.said.id });
+    week = r.week; heard = null; picks = []; plan = null; afterThat(ops, old);
+    if (next && view === 'list') { draw(); window.scrollTo(0, 0); } else keepPlace(redraw);
+    toast(`${r.said.what}.${ops.every((o) => o.do === 'yes') ? '' : ' It’s on the site.'}`, { undo: r.said.id });
     return true;
   } catch (e) { await trouble(e); return false; } finally { sending = false; from?.classList.remove('is-busy'); }
 }
@@ -87,21 +167,25 @@ const reopen = (s) => set(s, s.was || 5, !!s.was && s.counted, false);
 function tap(id, from) {
   const s = of(id);
   if (s.closed) return send([{ do: 'on', slot: s.id, rev: s.rev }], { from });
-  if (s.spots === 0) return send([reopen(s)], { from });
+  if (s.spots === 0) return s.people.length ? more(id) : send([reopen(s)], { from }); // with names in it, she picks who comes out
   if (!s.counted || s.spots === 1) return send([set(s, 0, s.counted)], { from });
-  return sheet(`<p class="muted">${esc(s.day)}, ${esc(s.time)}</p><h2>${s.spots} spots left</h2><div class="stack"><button class="btn btn-red" data-set="${s.spots - 1}">One spot taken, ${s.spots - 1} left</button><button class="btn btn-dark" data-set="0">It’s full</button></div>`, s);
+  return sheet(`<p class="muted">${esc(s.day)}, ${esc(s.time)}</p><h2>${s.spots} spots left</h2><div class="stack"><button class="btn btn-red" data-set="${s.spots - 1}">One spot taken, ${s.spots - 1} left</button><button class="btn btn-dark" data-set="0">It’s full</button><button class="btn btn-ghost-dark" data-names>Add a player’s name</button></div>`, s);
 }
 // Everything else about one session
 function more(id) {
   const s = of(id);
   sheet(`<p class="muted">${esc(s.day)}</p><h2>${esc(s.time)} <small>${esc(s.what)}</small></h2>
     ${s.closed ? '<button class="btn btn-red" data-on>Put it back on the site</button>' : `
+    <div class="roster">${s.people.map((p) => `<div class="who"><div><strong>${esc(p.keeper)}</strong><small>${esc([gradeOf(p.grade), p.parent, { held: 'asked', waiting: 'on the waitlist' }[p.status]].filter(Boolean).join(', '))}</small></div><div class="who-do">${p.status === 'waiting' && s.spots > 0 ? `<button class="btn btn-line" type="button" data-take="${esc(p.id)}">Give the spot</button>` : ''}${p.status === 'held' ? '' : `<button class="btn btn-line" type="button" data-leave="${esc(p.id)}">Remove</button>`}</div></div>`).join('')}
+      <div class="field"><label for="e-name">Add a player</label><input id="e-name" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="First name"></div><div class="field"><label for="e-tel">Parent’s cell <span class="opt">(only if you want to text them from here)</span></label><input id="e-tel" type="tel" maxlength="40" autocomplete="off" inputmode="tel"></div><p class="error" role="alert" data-joinerr hidden></p>
+      ${s.spots > 0 ? '<button class="btn btn-dark" data-join="yes">Add</button>' : '<div class="row"><button class="btn btn-dark" data-join="anyway">Add anyway</button><button class="btn btn-ghost-dark" data-join="wait">Put on the waitlist</button></div>'}</div>
+    <details class="fold"><summary>Change this session</summary><div>
     <div class="step"><span><strong>Spots left</strong></span><span class="row"><button class="btn btn-line round" type="button" data-n="-1" aria-label="One fewer">−</button><output data-count>${s.counted || s.spots === 0 ? s.spots : 'Open'}</output><button class="btn btn-line round" type="button" data-n="1" aria-label="One more">+</button></span></div>
     <label class="tick"><input type="checkbox" data-wait${s.waitlist ? ' checked' : ''}><span>When it’s full, offer a waitlist</span></label>
     <div class="field-row"><div class="field"><label for="e-date">Date</label><input id="e-date" type="date" value="${esc(s.date)}"></div><div class="field"><label for="e-time">Time</label><input id="e-time" type="time" value="${esc(hhmm(s.at))}"></div></div>
     <div class="field"><label for="e-place">Place</label><input id="e-place" maxlength="80" autocomplete="off" value="${esc(s.place || '')}" placeholder="e.g. Troy Park"></div>
     ${week.places.length ? `<div class="places">${week.places.map((p) => `<button type="button" class="chip" data-place>${esc(p)}</button>`).join('')}</div>` : ''}
-    <button class="btn btn-red" data-save>Save</button><button class="btn btn-ghost-dark" data-off>Take it off the site</button>`}`, s);
+    <button class="btn btn-red" data-save>Save</button><button class="btn btn-ghost-dark" data-off>Take it off the site</button></div></details>`}`, s);
 }
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' });
 function sheet(html, s) {
@@ -118,6 +202,15 @@ function sheet(html, s) {
     if (!b) return undefined;
     const go = (ops) => { shut(); return send(ops); };
     if (b.dataset.set !== undefined) return go([set(s, +b.dataset.set, true)]);
+    if (b.dataset.names !== undefined) { shut(); more(s.id); $('#e-name')?.focus(); return undefined; }
+    if (b.dataset.leave) return go([{ do: 'leave', person: b.dataset.leave }]);
+    if (b.dataset.take) return go([{ do: 'give', person: b.dataset.take }]);
+    if (b.dataset.join) {
+      const keeper = $('#e-name', d).value.trim(), tel = $('#e-tel', d).value.trim(), err = $('[data-joinerr]', d);
+      if (!keeper) { $('#e-name', d).focus(); return undefined; }
+      if (tel && tel.replace(/\D/g, '').length < 10) { err.textContent = 'Check the phone number, or leave it empty.'; err.hidden = false; return undefined; }
+      return go([{ do: 'join', slot: s.id, keeper, ...(tel && { phone: tel }), ...(b.dataset.join === 'yes' ? {} : { over: b.dataset.join }) }]);
+    }
     if (b.dataset.on !== undefined) return go([{ do: 'on', slot: s.id, rev: s.rev }]);
     if (b.dataset.off !== undefined) return go([{ do: 'off', slot: s.id, rev: s.rev }]);
     if (b.dataset.place !== undefined) { $('#e-place', d).value = b.textContent; return undefined; }
@@ -186,9 +279,16 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || !week || week.booking) return;
   const d = b.dataset;
-  if (d.tap) await tap(d.tap, b);
+  if (d.bell !== undefined) { // asked for right inside the tap, or an iPhone says no
+    try { if (await Notification.requestPermission() === 'granted') await press(b, () => subscribe()); else keepPlace(draw); } catch (x) { toast(x.status ? x.message : 'Alerts didn’t turn on. Try again.', { bad: true }); }
+  } else if (d.ring !== undefined) { try { await press(b, () => subscribe()); } catch (x) { await trouble(x); } }
+  else if (d.ok) await press(b, () => send([{ do: 'yes', person: d.ok, ...(d.fill !== undefined && { fill: true }) }]));
+  else if (d.nope) await press(b, () => send([{ do: 'no', person: d.nope }]));
+  else if (d.give) await press(b, () => send([{ do: 'give', person: d.give }]));
+  else if (d.nextdone !== undefined) { next = null; keepPlace(draw); }
+  else if (d.tap) await tap(d.tap, b);
   else if (d.more) more(d.more);
-  else if (d.undo) { b.disabled = true; try { const r = await api('coach', { action: 'undo', id: d.undo }); week = r.week; keepPlace(redraw); toast('Undone. The site is back to how it was.'); } catch (x) { b.disabled = false; await trouble(x); } }
+  else if (d.undo) { b.disabled = true; try { const r = await api('coach', { action: 'undo', id: d.undo }); week = r.week; next = null; keepPlace(redraw); toast('Undone. The site is back to how it was.'); } catch (x) { b.disabled = false; await trouble(x); } }
   else if (d.go) { view = d.go; plan = null; heard = null; picks = []; redraw(); window.scrollTo(0, 0); }
   else if (d.pick !== undefined) { picks.push(d.pick); await ask(b); }
   else if (d.never !== undefined) { heard = null; picks = []; keepPlace(draw); }
@@ -210,7 +310,10 @@ document.addEventListener('click', async (e) => {
 });
 async function ask(btn) {
   $('.toast')?.remove(); // the last change's Undo has nothing to do with this one
-  try { heard = await press(btn, () => api('coach', { action: 'hear', text: said, picks })); keepPlace(draw); $('[data-heard]')?.scrollIntoView({ block: 'nearest' }); } catch (x) { await trouble(x); }
+  try {
+    heard = await press(btn, () => api('coach', { action: 'hear', text: said, picks }));
+    if (heard.now) { const { ops } = heard; said = ''; heard = null; picks = []; await send(ops.map(({ line, ...o }) => o)); return; } // “approve” is the answer
+    keepPlace(draw); $('[data-heard]')?.scrollIntoView({ block: 'nearest' }); } catch (x) { await trouble(x); }
 }
 main.addEventListener('submit', async (e) => {
   if (!week || week.booking) return;
@@ -229,6 +332,9 @@ main.addEventListener('input', (e) => { if (e.target.id === 'tell') said = e.tar
 async function refresh() {
   try { const w = await api('coach'); week = w; if (w.booking) window.location.reload(); else keepPlace(redraw); return true; } catch (e) { if (e.status === 401) signin(); return false; }
 }
+const showAsked = () => { const el = asked && document.getElementById(`r-${asked}`); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('is-new'); } else if (asked) toast('That request has been answered or taken back.'); asked = null; };
+navigator.serviceWorker?.addEventListener('message', async (e) => { if (e.data?.open !== undefined) { asked = e.data.open; if (view !== 'list') view = 'list'; if (week) { await refresh(); showAsked(); } } else if (quiet()) refresh(); });
+setInterval(() => { if (!document.hidden && quiet()) refresh(); }, 30_000);
 const quiet = () => week && !week.booking && !sending && view === 'list' && !heard && !$('dialog[open]') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && quiet()) refresh(); });
 const line = () => { document.body.classList.toggle('is-offline', !navigator.onLine); };
@@ -264,6 +370,8 @@ async function open() {
   if (key && onHome) window.history.replaceState(null, '', '/coach');
   if (key && !onHome && /iPhone|iPad/.test(navigator.userAgent)) { addHome(); return; }
   draw(); line();
+  if (asked) { window.history.replaceState(null, '', '/coach'); showAsked(); }
+  ready();
 }
 const retry = (e, again) => { show(`<h1>That didn’t load</h1><div class="card"><p>${esc(e.code === 'offline' ? 'There’s no signal right now. The site is still showing your last schedule to families.' : e.message)}</p><button class="btn btn-red" data-again>Try again</button></div>`); $('[data-again]').addEventListener('click', again); };
 // A person presses, so nothing that only previews the link can use it

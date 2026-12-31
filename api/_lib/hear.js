@@ -4,11 +4,13 @@
 import { q } from './db.js';
 import { clock, HOUR, addDays, isoDay, eastern, clockTime, dayAndDate, weekdayOfIso } from './time.js';
 import { dateFrom, levelFrom, placeFrom, readWeek, DAYS } from './read-week.js';
-import { state } from './board.js';
+import { state, LEFT, left } from './board.js';
 
 const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+// The first line is how a phone hears four, two and eight
 const tidy = (t) => String(t ?? '').slice(0, 2_000).normalize('NFKC').replace(/[‘’]/g, "'").replace(/\r/g, '')
-  .replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').replace(/\bfor(?=\s*(?:pm|am|is|are)\b)/gi, '4').replace(/\btoo?(?=\s*(?:pm|am)\b)/gi, '2').replace(/\bate(?=\s*(?:pm|am|is)\b)/gi, '8') // how a phone hears four, two and eight.replace(/\bo'?\s?clock\b/gi, ' ')
+  .replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').replace(/\bfor(?=\s*(?:pm|am|is|are)\b)/gi, '4').replace(/\btoo?(?=\s*(?:pm|am)\b)/gi, '2').replace(/\bate(?=\s*(?:pm|am|is)\b)/gi, '8')
+  .replace(/\bo'?\s?clock\b/gi, ' ')
   .replace(new RegExp(`\\b(${Object.keys(NUM).join('|')})\\b`, 'gi'), (w) => NUM[w.toLowerCase()])
   .replace(/\bhalf past (\d{1,2})\b/gi, '$1:30').replace(/\bquarter past (\d{1,2})\b/gi, '$1:15')
   .replace(/\b(\d{1,2})\s+thirty\b/gi, '$1:30').replace(/\b(\d{1,2})\s+fifteen\b/gi, '$1:15').replace(/\b(\d{1,2})\s+forty[- ]?five\b/gi, '$1:45')
@@ -70,6 +72,8 @@ const dayIn = (t, today) => { const m = [dated(t) || t.match(DATES)?.[0]]; retur
 
 const FILLER = /\b(it'?s?|is|are|was|they'?re|both|all|completely|totally|now|full|filled|booked|book|taken|gone|sold|out|the|that'?s?|this|so|off|on|site|open|available|free|please|thanks?|you|wait\s?list(ed)?|with|a|an|for|room|spots?|left|only|has|have|too|also|there|up|back|cancel(led|ed)?|remove|take)\b|\d+|(am|pm)\b/gi;
 
+const strange = (raw) => (raw.replace(DATES, ' ').replace(FILLER, ' ').replace(/\b(no|more|my|our|session|sessions|practice|training|class|clinic|called|calling|call|delete|deleted|scratch|rain|rained|raining|weather|due|because|of|to|from|down|in|at|on|and|then|please|just|today's|hs|high|middle|elementary|school|red|yellow|black|college|group|every\w*|day|whole|entire|slot|time|we|i'm|i|have|need|want|can|cancell?ing|removing|removed|takes?|taking|be|will)\b/gi, ' ').match(/[\p{L}][\p{L}'-]+/u) || [])[0];
+
 // Phrases into orders: "3 and 4 are booked, cancel Saturday 9" is three of them
 export function orders(text, today) {
   const out = [];
@@ -102,7 +106,52 @@ export function orders(text, today) {
   return out;
 }
 
-const upcoming = () => q('select * from slots where starts_at > $1 and starts_at < $2 order by starts_at, created_at, id', [clock.now(), new Date(+clock.now() + 60 * 24 * HOUR)]);
+// ---------- Keepers by name: "add Emma to Monday 4 pm", "Emma cancelled Saturday", "approve" ----------
+const NOTNAME = new RegExp(`^(?:${DAY}|today|tonight|tomorrow|open|spots?|sessions?|groups?|extra|new|another|more|room|an?|the|one|\\d+.*|waitlist|wait|list|red|yellow|black|hs|high|middle|elementary|college|levels?|all|every\\w*|it|that|this|these|those|them|they|him|her|she|he|i|we|you|kids?|keepers?|players?|practice|training|clinic|week|days?|time|times|place|park|field|hour|morning|afternoon|evening|next|last|booked|full|off|my|our|to|no|not|don't|slots?|please|both|graders?|grades?|school|am|pm|rain\\w*|weather|is|are|was)$`, 'i');
+const WHENFILL = /\b(on|at|the|for|to|in|into|from|off|of|out|this|next|session|practice|training|please|her|his|their|spot|slot|place|time|class|group|(?:red|yellow|black|hs|high school|middle school|elementary|college)(?= |$)|it|now|today's|one|again|last minute|anymore|is|on the|waitlist)\b/gi;
+const names = (t) => {
+  const list = t.replace(/\b(?:keepers?|players?)\s+(?=\S)/gi, '').replace(/'s\s+(?:mom|mum|dad|mother|father|parents?|family)\b/gi, '').split(/\s*(?:,|&|\band\b)\s*/i).map((n) => n.trim()).filter(Boolean);
+  return list.length && list.length <= 6 && list.every((n) => /^[\p{L}][\p{L}'-]*(?: [\p{L}][\p{L}'-]*\.?){0,2}$/u.test(n) && !n.split(' ').some((w) => NOTNAME.test(w)) && !placeFrom(n)) ? list.map((n) => n.split(' ').map((w) => (w === w.toLowerCase() ? w[0].toUpperCase() + w.slice(1) : w)).join(' ')) : null;
+};
+// What's left of the phrase has to be a day and a time and nothing else, or it isn't one of these
+const when = (t, today) => {
+  if (t.replace(DATES, ' ').replace(new RegExp(TIME, 'gi'), ' ').replace(WHENFILL, ' ').replace(/[^\p{L}\d]/gu, '')) return null;
+  return { day: dayIn(t, today), named: onlyName(t), week: /\bnext\s/i.test(t), time: times(t.replace(DATES, ' '))[0] || null };
+};
+const LEAVES = "(?:cancel+(?:ed|s|ing)?|can't|cannot|can not|won't|will not|isn't|is not|is out|is off|dropped|drops|bailed|backed out|is sick|no longer)(?: (?:make|come|coming|do|be|it|out|there|going|able|sick|make it))*";
+const START = new RegExp(`(?:${DATES.source}|\\b\\d{1,2}(?::\\d\\d)?(?:am|pm)?\\b)`, 'i');
+export function peoplePhrase(line, today) {
+  const t = line.replace(/^\s*(?:hi|hey|ok|okay|please|can you|also|and)\b[\s,]*(?=\S)/i, '').trim().replace(/[.!?]+$/, '');
+  let m = t.match(/^(approved?|accept(?:ed)?|yes|ok|okay|confirm(?:ed)?|declined?|deny|denied|reject(?:ed)?|no|turn down)\b[\s,]*(.*)$/i);
+  if (m && !(/^no$/i.test(m[1]) && /\d/.test(m[2])) && !(/^(ok|okay|yes)$/i.test(m[1]) && m[2])) {
+    const verb = /^(decl|den|rej|no|turn)/i.test(m[1]) ? 'no' : 'yes', rest = m[2].trim(), i = rest.search(START);
+    if (/^(it|her|him|them|that|this|this one|that one)?$/i.test(rest)) return { verb, names: null, when: null };
+    if (/^(all|both|everyone|all of them|both of them)$/i.test(rest)) return { verb, names: null, when: null, all: true };
+    const who = (i < 0 ? rest : rest.slice(0, i)).replace(/\s*\b(for|on|at|to|the)\s*$/i, '').replace(/^(?:the|for)\s*$/i, '').trim(), w = i < 0 ? null : when(rest.slice(i), today);
+    const list = who ? names(who) : null;
+    if ((!who || list) && (i < 0 || w)) return { verb, names: list, when: w };
+    return null;
+  }
+  m = t.match(new RegExp(`^(.+?)\\s+(?:has |have |had |just |both |is |are |also )*${LEAVES}\\b(.*)$`, 'i'));
+  if (m) {
+    const some = /^(?:someone|somebody|(?:a|1) (?:kid|keeper|player|family|parent|mom|dad))$/i.test(m[1]), list = some ? null : names(m[1]), w = when(m[2], today);
+    if ((list || some) && w) return { verb: 'leave', names: list, some, when: w };
+  }
+  m = t.match(/^(add|put|sign up|enroll|book|cancel|remove|take|drop|delete|scratch|pull)\s+(.*)$/i);
+  if (m) {
+    const rest = m[2], cut = rest.search(new RegExp(`\\s+(?:to|in|into|on|for|at|off|from|out of|out|up for|back)\\b(?=\\s|$)|\\s+(?=${START.source})`, 'i'));
+    const list = names((cut < 0 ? rest : rest.slice(0, cut)).trim()), w = when(cut < 0 ? '' : rest.slice(cut), today);
+    if (list && w) return { verb: /^(add|put|sign|enroll|book)/i.test(m[1]) && !/\b(off|from|out)\b/i.test(rest.slice(cut)) ? 'join' : 'leave', names: list, when: w, wait: /\bwait\s?list\b/i.test(rest) };
+  }
+  return null;
+}
+const close = (a, b) => { // one letter off: Zoe and Zoey, Sara and Sarah
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 3) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+};
+
+const upcoming = async () => (await q(`${LEFT} where s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at, s.id`, [clock.now(), new Date(+clock.now() + 60 * 24 * HOUR)])).map((s) => left(s));
 const line = (s, to) => ({ when: `${dayAndDate(s.starts_at)}, ${clockTime(s.starts_at)}`, about: s.label || { yellow: 'Yellow group', red: 'Red group', black: 'Black group', all: '' }[s.level], from: state(s), to });
 const weekday = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 const nice = (iso) => `${weekdayOfIso(iso)} ${+iso.slice(5, 7)}/${+iso.slice(8)}`;
@@ -120,7 +169,7 @@ export async function hear(text, picks = []) {
     throw new Ask(say, options);
   };
   const done = new Set();
-  const push = (op, l) => { const k = JSON.stringify([op.do, op.slot, op.date, op.time]); if (!done.has(k)) { done.add(k); ops.push({ ...op, line: l }); } };
+  const push = (op, l) => { const k = JSON.stringify([op.do, op.slot, op.date, op.time, op.person, op.keeper]); if (!done.has(k)) { done.add(k); ops.push({ ...op, line: l }); } };
   const fits = (s, t) => { const c = clockTime(s.starts_at), [, h, m, half] = c.match(/^(\d+)(?::(\d\d))?(am|pm)$/); return +h === t.h && (m || '00') === t.m && (!t.half || half === t.half); };
   const change = (s, verb, o) => {
     if (verb === 'off') return s.closed ? missed.push(`${line(s).when} is already off the site.`) : push({ do: 'off', slot: s.id, rev: s.rev }, line(s, 'Off the site'));
@@ -135,15 +184,87 @@ export async function hear(text, picks = []) {
       counted ||= s.counted;
     } else if (verb === 'open' && n === undefined) {
       if (s.spots > 0) return missed.push(`${line(s).when} is already open.`);
-      n = s.was || open_spots; counted = !!s.was && s.counted; // back to how it was before it was booked
+      n = s.was || (s.active ? 1 : open_spots); counted = s.was ? s.counted : !!s.active; // back to how it was before it was booked
     }
     if (n === undefined) return missed.push(`I heard ${line(s).when}, but not what to change.`);
     const to = { ...s, spots: Math.min(n, 20), counted: n === 0 ? s.counted : counted, waitlist: o.waitlist ?? (n > 0 ? false : s.waitlist) };
     if (state(to) === state(s)) return missed.push(`${line(s).when} already says ${state(s)}.`);
     return push({ do: 'set', slot: s.id, rev: s.rev, spots: to.spots, counted: to.counted, waitlist: to.waitlist }, line(s, state(to)));
   };
+  // ---------- A keeper by name ----------
+  const spots = new Map(), room = (s) => spots.get(s.id) ?? s.spots;
+  let roster;
+  const inWhen = (w, list, slotOf = (x) => x) => {
+    if (!w) return list;
+    let out = list.filter((x) => (!w.time || fits(slotOf(x), w.time)) && (!w.day || (w.named ? weekday(isoDay(slotOf(x).starts_at)) === weekday(w.day) : isoDay(slotOf(x).starts_at) === w.day)));
+    if (w.named && out.length) { const first = isoDay(slotOf(out[0]).starts_at) === w.day && w.week && out.some((x) => isoDay(slotOf(x).starts_at) > w.day) ? addDays(w.day, 7) : isoDay(slotOf(out[0]).starts_at); out = out.filter((x) => isoDay(slotOf(x).starts_at) === first); }
+    return out;
+  };
+  const heardWhen = (w) => [w?.day && (w.named ? weekdayOfIso(w.day) : nice(w.day)), w?.time && `at ${show(w.time)}`].filter(Boolean).join(' ');
+  const about = (b) => [b.keeper, b.grade && `grade ${b.grade}`, b.parent && `from ${b.parent}`].filter(Boolean).join(', ');
+  const people = async (p) => {
+    roster ??= await q("select b.* from bookings b where b.slot_id = any($1) and b.status in ('held','confirmed','waiting') order by b.seq", [slots.map((s) => s.id)]);
+    const slotOf = (b) => slots.find((s) => s.id === b.slot_id);
+    const after = (s, n) => state({ ...s, spots: Math.max(0, n), waitlist: s.waitlist });
+    if (p.verb === 'join') {
+      const found = inWhen(p.when, slots.filter((s) => !s.closed));
+      if (!p.when.day && !p.when.time) { missed.push(`Which session is ${p.names.join(' and ')} in? Say the day and time too, like “add ${p.names[0]} to Monday 4 pm”.`); return; }
+      if (!found.length) { missed.push(`There’s no session ${heardWhen(p.when) ? `on ${heardWhen(p.when)}`.replace('on at', 'at') : 'then'} on the site.`); return; }
+      const s = found.length === 1 ? found[0] : slots.find((x) => x.id === ask(`Which session is ${p.names.join(' and ')} in?`, found.slice(0, 12).map((x) => ({ value: x.id, label: `${line(x).when}${line(x).about ? `, ${line(x).about}` : ''}` }))));
+      for (const keeper of p.names) {
+        if (roster.some((b) => b.slot_id === s.id && b.keeper.toLowerCase() === keeper.toLowerCase())) { missed.push(`${keeper} is already in ${line(s).when}. If this is a different ${keeper}, add the first letter of the last name.`); continue; }
+        const n = room(s);
+        const over = n > 0 ? undefined : p.wait ? 'wait' : ask(`${line(s).when} is full. What should I do with ${keeper}?`, [{ value: 'wait', label: 'Put on the waitlist' }, { value: 'anyway', label: 'Add anyway' }]);
+        if (n > 0) spots.set(s.id, n - 1);
+        push({ do: 'join', slot: s.id, keeper, over }, { when: line(s).when, about: line(s).about, from: after(s, n), to: over === 'wait' ? `${keeper} on the waitlist` : `${keeper} is in${over ? '' : `, ${after(s, n - 1).toLowerCase()}`}` });
+      }
+      return;
+    }
+    const pool = roster.filter((b) => (p.verb === 'leave' ? true : b.status === 'held') && !slotOf(b).closed);
+    const say = (b) => `${line(slotOf(b)).when}, ${about(b)}`;
+    const act = (b) => {
+      const s = slotOf(b), n = room(s);
+      if (p.verb === 'yes') return push({ do: 'yes', person: b.id }, { when: line(s).when, about: about(b), from: 'Asked', to: 'Approved' });
+      const opens = b.status !== 'waiting';
+      if (opens) spots.set(s.id, n + 1);
+      return push({ do: p.verb, person: b.id }, { when: line(s).when, about: about(b), from: b.status === 'waiting' ? 'On the waitlist' : after(s, n), to: p.verb === 'no' ? `Declined, ${after(s, n + 1).toLowerCase()}` : opens ? `${b.keeper} is out, ${after(s, n + 1).toLowerCase()}` : `${b.keeper} is off the waitlist` });
+    };
+    if (p.verb !== 'leave' && !pool.length) { missed.push('No requests are waiting for an answer.'); return; }
+    if (!p.names) {
+      const found = inWhen(p.when, pool, slotOf);
+      if (p.all) { found.forEach(act); return; }
+      if (p.some && !found.length) {
+        const list = inWhen(p.when, slots.filter((s) => !s.closed && s.counted));
+        if (list.length !== 1) { missed.push('Which session? Say the day and time too, like “someone cancelled Monday 4 pm”.'); return; }
+        change(list[0], 'open', { count: list[0].spots + 1 }); return;
+      }
+      if (!found.length) { missed.push(`No request is waiting ${heardWhen(p.when) ? `for ${heardWhen(p.when)}` : ''}.`.replace(' .', '.')); return; }
+      const b = found.length === 1 && !p.some ? found[0] : found.find((x) => x.id === ask(p.some ? 'Who is it?' : p.verb === 'yes' ? 'Which one do you approve?' : 'Which one do you decline?', found.slice(0, 15).map((x) => ({ value: x.id, label: say(x) }))));
+      act(b); return;
+    }
+    for (const n of p.names) {
+      const low = n.toLowerCase(), same = (b) => b.keeper.toLowerCase() === low || b.keeper.toLowerCase().split(' ')[0] === low;
+      let mine = pool.filter(same);
+      if (!mine.length) {
+        const near = [...new Set(pool.filter((b) => close(b.keeper.toLowerCase().split(' ')[0], low.split(' ')[0])).map((b) => b.keeper))];
+        if (near.length) { const k = ask(`I don’t see ${n}. Did you mean:`, near.map((x) => ({ value: x, label: x }))); mine = pool.filter((b) => b.keeper === k); }
+      }
+      if (!mine.length) { missed.push(p.verb === 'leave' ? `I don’t see ${n} in any session. If you never added the name, tap the session and open a spot.` : `There’s no request from ${n}.`); continue; }
+      const found = inWhen(p.when, mine, slotOf);
+      if (!found.length) { missed.push(`${mine[0].keeper} isn’t in a session ${heardWhen(p.when)}. I have ${mine.map((b) => line(slotOf(b)).when).join(' and ')}.`); continue; }
+      act(found.length === 1 ? found[0] : found.find((b) => b.id === ask(`Which one?`, found.map((x) => ({ value: x.id, label: say(x) })))));
+    }
+  };
   try {
-    for (const o of orders(text, today)) {
+    // Phrases with a name in them first; whatever is left is about sessions
+    const others = [];
+    for (const l of tidy(text).split(/\n|;|[.?!](?=\s|$)/).map((x) => x.trim()).filter(Boolean)) {
+      const whole = peoplePhrase(l, today);
+      if (whole) { await people(whole); continue; }
+      const parts = l.split(/,|\bthen\b|\balso\b|\band\b(?=\s+(?:add|put|cancel|remove|take|approve|decline)\b)/i).map((x) => x.trim()).filter(Boolean), found = parts.map((x) => peoplePhrase(x, today));
+      if (parts.length > 1 && found.some(Boolean)) { for (const f of found) if (f) await people(f); others.push(parts.filter((_, i) => !found[i]).join(', ')); } else others.push(l);
+    }
+    for (const o of others.length || !(ops.length || missed.length) ? orders(others.join('\n'), today) : []) {
       if (o.lost) { missed.push(`I didn’t understand “${o.lost.slice(0, 60)}”.`); continue; }
       let { day } = o;
       const has = (d) => slots.some((s) => isoDay(s.starts_at) === d);
@@ -158,6 +279,9 @@ export async function hear(text, picks = []) {
           else if (next) day = has(day) ? pick([next], `There’s no ${show(o.time)} on ${nice(day)}. Did you mean this one?`) : next;
         }
       }
+      // A word I don't know next to “cancel” may be a name, and taking the whole session down would be the wrong guess
+      const odd = o.verb === 'off' && strange(o.raw);
+      if (odd) { missed.push(`I didn’t understand “${odd}”, so I left that session alone.`); continue; }
       if (!o.time) {
         const list = slots.filter((s) => day && isoDay(s.starts_at) === day && (o.verb === 'open' || !s.closed));
         if (!day) { missed.push('Which session? Say the time too, like “3 pm is booked”.'); continue; }
@@ -208,7 +332,8 @@ export async function hear(text, picks = []) {
     if (!(e instanceof Ask)) throw e;
     return { ops: [], missed: [], ask: { say: e.message, options: e.options } };
   }
-  return { ops, missed };
+  // “approve” is her answer already, so there's nothing left to ask
+  return { ops, missed, now: ops.length > 0 && !missed.length && ops.every((o) => o.do === 'yes') };
 }
 
 // The whole week, the way she writes it to families, as a list of changes to what's on the site now

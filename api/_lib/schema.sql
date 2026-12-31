@@ -129,3 +129,13 @@ create table if not exists limits (
 
 create table if not exists heartbeat (id int primary key default 1 check (id = 1), at timestamptz);
 insert into heartbeat (id) values (1) on conflict do nothing;
+
+-- Requests from families on the small version: names that went with a change on her page, so Undo covers them too
+alter table changes add column if not exists people jsonb not null default '[]';
+-- Phones that said yes to alerts. The address is one the phone's own maker gives out; switching the phone off ends it
+create table if not exists pushes (
+  endpoint text primary key,
+  p256dh text not null, auth text not null,
+  device text not null references devices (h) on delete cascade,
+  made_at timestamptz not null, ok_at timestamptz
+);
