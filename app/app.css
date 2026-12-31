@@ -196,3 +196,16 @@ html:has(.app) { scroll-behavior: auto; }
 .day-save p { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--gold); color: var(--ink); font-weight: 700; text-align: center; }
 .day-save p.is-bad { background: #8E1717; color: #fff; }
 .day-copy { justify-self: start; margin: 12px 18px 16px; }
+
+/* One week at a time */
+.wk { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; gap: 8px; }
+.wk h2 { text-align: center; font: 800 1.75rem/1 var(--font-display); }
+.wk h2 small { display: block; margin-top: 6px; font: 600 1rem/1 var(--font-body); color: var(--muted); }
+.wk button { display: grid; place-items: center; width: 52px; height: 52px; border: 2px solid var(--ink); border-radius: 50%; background: #fff; color: var(--ink); cursor: pointer; }
+.wk button[disabled] { border-color: var(--line); color: #A9AFBA; cursor: default; }
+.wk svg { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.wd.is-past { opacity: .6; }
+.wt { display: grid; grid-template-columns: 74px 1fr auto; align-items: center; gap: 10px; padding: 12px 18px; }
+.wt + .wt { border-top: 1px solid var(--line); }
+.wt-spots { font-size: .9375rem; font-weight: 600; color: var(--ink); }
+.wd-do { display: flex; gap: 10px; padding: 12px 18px 16px; }

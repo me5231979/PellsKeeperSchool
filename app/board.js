@@ -8,6 +8,7 @@ const mailed = window.location.hash.slice(1); // a link from an email or a text,
 const onHome = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 let asked = url.searchParams.get('r'); // an alert opened this, about one request
 let next = null; // what she may want to do after a change: tell a family, or fill the spot
+let shown = null; // which week is on the screen, by its Monday
 let week = null, view = 'list', heard = null, picks = [], plan = null, emailWeek = null;
 const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* storage off */ } } };
 const TYPED = 'pks-new-week';
@@ -130,8 +131,15 @@ const phones = () => (week.phones ? `<details class="card fold-card"><summary><s
   ${week.phones.map((p) => `<div class="who"><div><strong>${esc(p.name)}</strong><small>${p.on_now ? `Signed in, last used ${esc(clock(p.seen))}` : `Link not used yet. Good until ${esc(new Date(p.until).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }))}`}</small></div>${p.id === week.me.setup ? '<span class="muted">This phone</span>' : `<button class="btn btn-line" type="button" data-switchoff="${esc(p.id)}">Switch off</button>`}</div>`).join('')}
   <button class="btn btn-dark" type="button" data-invite>Make a setup link for Laurie</button>
   <div class="stack" data-link hidden><p>Text this to Laurie only. It signs in whoever opens it. It’s good for a week, and for one day after it’s first opened.</p><p class="link-box" data-url></p><div class="row"><button class="btn btn-red" type="button" data-share>Share it</button><button class="btn btn-ghost-dark" type="button" data-copylink>Copy</button></div></div></div></details>` : '');
+// Weeks run Monday to Sunday. Every day lands in its own week by its date
+const nowWeek = () => mondayOf(week.today);
+const farWeek = () => plusDay(nowWeek(), 49);
+const weekName = (mon) => (mon === nowWeek() ? 'This week' : mon === plusDay(nowWeek(), 7) ? 'Next week' : `Week of ${md(mon)}`);
+const weekSpan = (mon) => `${md(mon)} to ${md(plusDay(mon, 6))}`;
+const thisWeek = () => { if (!shown || shown < nowWeek()) shown = mondayOf(week.slots.find((s) => !s.closed)?.date || week.today); return shown; };
+const weekNav = (mon) => `<nav class="wk" aria-label="Weeks"><button type="button" data-wk="${plusDay(mon, -7)}"${mon <= nowWeek() ? ' disabled' : ''} aria-label="Previous week"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${weekName(mon)}<small>${weekSpan(mon)}</small></h2><button type="button" data-wk="${plusDay(mon, 7)}"${mon >= farWeek() ? ' disabled' : ''} aria-label="Next week"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></nav>`;
 function draw() {
-  const days = [...Map.groupBy(week.slots, (s) => s.date).values()];
+  const mon = thisWeek(), days = [...Map.groupBy(week.slots.filter((s) => mondayOf(s.date) === mon), (s) => s.date).values()];
   document.body.classList.add('is-board');
   const reqs = requests();
   if (navigator.setAppBadge) (reqs.length ? navigator.setAppBadge(reqs.length) : navigator.clearAppBadge()).catch(() => {});
@@ -139,7 +147,7 @@ function draw() {
     ${bell()}${nextCard()}${reqs.map(card).join('')}${booked().map(autoCard).join('')}
     <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
       ${heard ? '' : `<button class="btn ${reqs.length || next || bell() ? 'btn-dark' : 'btn-red'}" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>`}${heardCard()}</form>
-    ${days.length ? `<p class="hint">Or tap a time when it’s booked. Tap the pencil to change a day.</p>${days.map(day).join('')}` : '<div class="card"><p><strong>No times are on the site right now.</strong> Families see “Ask for this week’s times”. Put up your week below.</p></div>'}
+    ${weekNav(mon)}${days.length ? `<p class="hint">Tap a time when it’s booked. Tap the pencil to change a day.</p>${days.map(day).join('')}` : `<div class="card"><p><strong>Nothing is up for this week yet.</strong>${week.slots.some((s) => !s.closed) ? '' : ' Families see “Ask for this week’s times”.'}</p><button type="button" class="btn btn-red" data-build="${mon}">Put up this week</button></div>`}
     <div class="stack"><button type="button" class="btn btn-ghost-dark" data-day="new">Add a day</button><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a><button type="button" class="btn btn-ghost-dark" data-go="settings">Settings</button></div>
     ${week.changes.length ? `<details class="card fold-card"><summary><strong>What changed</strong></summary><ul class="log">${week.changes.map((c) => `<li><div>${esc(c.what)}<small>${esc(clock(c.at))}${c.undone ? ', undone' : ''}</small></div>${c.undone ? '' : `<button class="btn btn-line" type="button" data-undo="${esc(c.id)}">Undo</button>`}</li>`).join('')}</ul></details>` : ''}
     `);
@@ -167,7 +175,7 @@ function shift(id) {
   const s = week.slots.find((x) => x.people.some((p) => p.id === id)), p = s.people.find((x) => x.id === id), open = week.slots.filter((x) => !x.closed && x.spots > 0 && x.id !== s.id);
   sheet(`<p class="muted">${esc(at(s))}</p><h2>Move ${esc(p.keeper)} to</h2>${open.length ? `<div class="stack">${open.map((x) => `<button type="button" class="btn btn-ghost-dark" data-to="${esc(x.id)}">${esc(at(x))}, ${esc(x.what)}</button>`).join('')}</div>` : '<p>Nothing else is open right now.</p>'}`, { ...s, mover: id });
 }
-const redraw = () => (view === 'day' ? drawDay() : view === 'settings' ? drawSettings() : view === 'week' ? drawWeek() : view === 'email' ? drawEmail() : draw());
+const redraw = () => (view === 'day' ? drawDay() : view === 'settings' ? drawSettings() : view === 'week' ? drawBuild() : view === 'paste' ? drawPaste() : view === 'email' ? drawEmail() : draw());
 const keepPlace = (work) => { const y = window.scrollY; work(); window.scrollTo(0, y); };
 
 // ---------- Sending a change ----------
@@ -175,7 +183,7 @@ let sending = false;
 // ---------- Is it really on the site? This reads the same list a parent's phone reads, and compares it with hers ----------
 let live = 'wait', proving = 0; // live: 'wait', 'slow', or the time it was last seen to match
 const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
-const PARENTS = 14 * 24 * 3600_000; // parents see two weeks ahead
+const PARENTS = 60 * 24 * 3600_000; // parents see every week she has up
 function matches(pub) {
   const on = new Map(pub.days.flatMap((d) => d.sessions.map((x) => [x.id, { ...x, date: d.date }]))), now = Date.now(), mine = new Set(week.slots.map((s) => s.id));
   if ([...on.keys()].some((id) => !mine.has(id))) return false;
@@ -207,10 +215,11 @@ async function prove(said) {
 async function send(ops, { from, id } = {}) {
   if (sending) return false;
   sending = true; from?.classList.add('is-busy');
-  const old = week;
+  const old = week, about = (o) => (o.do === 'add' ? o.date : o.do === 'edit' && o.date ? o.date : (old.slots.find((s) => s.id === o.slot) || old.slots.find((s) => s.people.some((x) => x.id === o.person)))?.date), when = ops.map(about).filter(Boolean).sort()[0];
   try {
     const r = await api('coach', { action: 'do', id: id || newIdem(), ops });
-    week = r.week; heard = null; picks = []; plan = null; if (view === 'day') { view = 'list'; dropDay(); } // the day she had open may be gone now
+    if (when) shown = mondayOf(when); // stay on the week she just changed
+    week = r.week; heard = null; picks = []; plan = null; if (view === 'day' || view === 'week') { view = 'list'; dropDay(); dropWeek(); } // the day she had open may be gone now
     afterThat(ops, old);
     if (next && view === 'list') { draw(); window.scrollTo(0, 0); } else keepPlace(redraw);
     prove(r.said);
@@ -220,8 +229,10 @@ async function send(ops, { from, id } = {}) {
 async function trouble(e) {
   if (e.status === 401) { signin(); return; }
   if (e.code === 'stale' || e.code === 'late') { heard = null; picks = []; await refresh();
+    if (view === 'week' && wk) { wk.fail = e.code === 'late' ? `Not saved. ${e.message}` : 'Not saved. Something in this week changed while you were working. Your changes are still here. Check them, then tap Save again.'; keepPlace(drawBuild); return; }
     if (view === 'day' && edit) { edit.fail = e.code === 'late' ? `Not saved. ${e.message}` : 'Not saved. Something on this day changed while you were editing. Your changes are still here. Check them, then tap Save again.'; keepPlace(drawDay); return; } }
   if (view === 'day' && edit) { edit.fail = e.code === 'offline' ? 'Not saved. There’s no signal. Your changes are still here. Tap Save again when you’re back online.' : `Not saved. ${e.message} Your changes are still here.`; mark(); return; }
+  if (view === 'week' && wk) { wk.fail = e.code === 'offline' ? 'Not saved. There’s no signal. Your week is still here. Tap Save again when you’re back online.' : `Not saved. ${e.message} Your week is still here.`; markWeek(); return; }
   toast(e.code === 'offline' ? GONE : e.message, { bad: true });
 }
 const of = (id) => week.slots.find((s) => s.id === id);
@@ -276,6 +287,9 @@ function sheet(html, s) {
     if (b.dataset.pencil !== undefined) { shut(); startDay(s.date); return undefined; }
     if (b.dataset.docopy) { const to = $('#c-date', d).value; shut(); copyDay(b.dataset.docopy, to); return undefined; }
     if (b.dataset.keepday !== undefined) { shut(); await saveDay($('.day-save [type=submit]')); return undefined; }
+    if (b.dataset.wto) { copyIn(b.dataset.wcopyfrom, b.dataset.wto); b.disabled = true; b.textContent = `${longDay(b.dataset.wto)}: copied`; $('[data-shutcopy]', d).textContent = 'Done'; return undefined; }
+    if (b.dataset.keepweek !== undefined) { shut(); await saveWeek($('.day-save [type=submit]')); return undefined; }
+    if (b.dataset.dropweek) { shut(); dropWeek(); goTo(b.dataset.dropweek); return undefined; }
     if (b.dataset.dropday !== undefined) { shut(); dropDay(); view = 'list'; draw(); window.scrollTo(0, 0); return undefined; }
     return undefined;
   });
@@ -290,6 +304,7 @@ const dirty = () => !!edit && (edit.date === 'new' ? !!edit.touched : dayOps().l
 const dropDay = () => { edit = null; store.set(DAY, ''); };
 function mark() {
   if (!edit) return;
+  if (edit.wk) { keepWeek(); const p = $('[data-unsaved]'); if (p) { p.textContent = edit.fail || ''; p.classList.toggle('is-bad', !!edit.fail); p.hidden = !edit.fail; } return; }
   const d = dirty(), bar = $('.day-save'), say = $('[data-unsaved]');
   store.set(DAY, d ? JSON.stringify({ edit: { ...edit, fail: '' }, at: Date.now() }) : '');
   if (!bar) return;
@@ -298,17 +313,22 @@ function mark() {
 }
 // The day changed underneath her: take what's new, keep what she typed
 function rebase() {
-  if (!edit) return;
-  edit.rows = edit.rows.filter((r) => !r.id || of(r.id)).map((r) => {
+  if (wk) for (const d of Object.values(wk.days)) { rebaseDay(d); for (const s of onDay(d.iso)) if (!d.rows.some((r) => r.id === s.id)) d.rows.push(rowOf(s)); byTime(d); }
+  if (!edit || edit.wk) return;
+  rebaseDay(edit);
+  if (edit.date !== 'new' && !edit.rows.length) dropDay();
+}
+function rebaseDay(ed) {
+  ed.rows = ed.rows.filter((r) => !r.id || of(r.id)).map((r) => {
     if (!r.id) return r;
     const now = rowOf(of(r.id)).base, out = { ...r, base: now };
     for (const k of Object.keys(now)) if (r[k] === r.base[k]) out[k] = now[k];
     return out;
   });
-  if (edit.date !== 'new' && !edit.rows.length) dropDay();
 }
 function startDay(date) { edit = null; editing = date; view = 'day'; drawDay(); window.scrollTo(0, 0); }
 function unsavedDay() { // she closed the app, or it was updated, before she pressed Save
+  if (unsavedWeek()) return true;
   let d; try { d = JSON.parse(store.get(DAY) || 'null'); } catch { d = null; }
   if (!d?.edit?.rows || Date.now() - d.at > 24 * 3600_000 || (d.edit.on || d.edit.date) < week.today) { store.set(DAY, ''); return false; }
   edit = d.edit; editing = edit.date; rebase();
@@ -334,12 +354,13 @@ function copySay(from) {
   $('[data-copysay]').textContent = !to ? 'Pick a day.' : to === from ? 'That’s the same day. Pick another one.' : to < week.today ? 'That day has passed. Pick another one.'
     : there ? `${longDay(to)} already has ${there === 1 ? 'a time' : `${there} times`}. These get added, and nothing there changes.` : `${longDay(to)}. Players don’t copy. You check it, then press Save.`;
 }
+// What's left plus who's in is what she started with. With no count kept, it's simply Open
+const freshRows = (slots) => slots.filter((s) => !s.closed).map((s) => {
+  const inn = s.people.filter((p) => p.status !== 'waiting').length, all = inn + (s.spots || s.was || 0);
+  return { ...rowOf(s), id: undefined, base: undefined, off: undefined, own: s.label ? `${s.level}|${s.label}` : '', spots: s.counted && all ? String(all) : 'open' };
+});
 function copyDay(from, to) {
-  // What's left plus who's in is what she started with. With no count kept, a full one starts at one spot, or simply Open
-  const rows = onDay(from).filter((s) => !s.closed).map((s) => {
-    const inn = s.people.filter((p) => p.status !== 'waiting').length, all = inn + (s.spots || s.was || 0);
-    return { ...rowOf(s), id: undefined, base: undefined, own: s.label ? `${s.level}|${s.label}` : '', spots: s.counted && all ? String(all) : 'open' };
-  });
+  const rows = freshRows(onDay(from));
   const there = onDay(to);
   edit = null; editing = to; view = 'day';
   if (there.length) openDay(to); else edit = { date: 'new', on: to, title: `Copy of ${onDay(from)[0].day}`, rows: [], touched: true };
@@ -385,17 +406,18 @@ const editRow = (r, i) => {
 };
 function drawDay() {
   if (!edit && !openDay(editing)) { view = 'list'; draw(); return; }
-  show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>${esc(edit.title)}</h1>
-    <form class="stack" data-dayform>${edit.date === 'new' ? `<div class="card"><div class="field"><label for="d-date">Which day?</label><input id="d-date" type="date" required min="${esc(week.today)}" value="${esc(edit.on)}"></div></div>` : ''}
+  show(`${edit.wk ? '<button type="button" class="link back" data-wback>Back to the week</button>' : '<button type="button" class="link back" data-go="list">Back to my week</button>'}<h1>${esc(edit.title)}</h1>
+    <form class="stack" data-dayform>${edit.date === 'new' && !edit.wk ? `<div class="card"><div class="field"><label for="d-date">Which day?</label><input id="d-date" type="date" required min="${esc(week.today)}" value="${esc(edit.on)}"></div></div>` : ''}
       ${edit.rows.filter(isOn).length > 1 ? `<div class="card ed-all"><label><span>Place for the whole day</span>${placePick(edit.typing ? edit.all || '' : dayPlace(), 'all', edit.typing)}</label></div>` : ''}
       <section class="card"><ul class="eds">${edit.rows.map(editRow).join('')}</ul><button type="button" class="btn btn-ghost-dark" data-another>+ Add a time</button></section>
-      <div class="day-save"><p data-unsaved role="status" hidden></p><button type="submit" class="btn btn-red">Save</button></div>${edit.date === 'new' ? '' : '<button type="button" class="btn btn-ghost-dark" data-wipe>Delete this whole day</button>'}</form>`);
+      <div class="day-save"><p data-unsaved role="status" hidden></p><button type="submit" class="btn btn-red">${edit.wk ? 'Done' : 'Save'}</button></div>${edit.date === 'new' || edit.wk ? '' : '<button type="button" class="btn btn-ghost-dark" data-wipe>Delete this whole day</button>'}</form>`);
   mark();
 }
-function dayOps() {
-  const off = [], ch = [], add = [], date = edit.date === 'new' ? edit.on : edit.date;
-  for (const r of edit.rows) {
+function dayOps(ed = edit) {
+  const off = [], ch = [], add = [], date = ed.date === 'new' ? ed.on : ed.date;
+  for (const r of ed.rows) {
     const [level, label = ''] = r.group.split('|'), place = r.place.trim();
+    if (!r.id && r.blank && !ed.touched) continue; // the empty line a day opens with
     if (!r.id) { add.push({ do: 'add', date, time: r.time, level, ...(label && { label }), place, spots: r.spots === 'open' ? 5 : parseInt(r.spots, 10), counted: r.spots !== 'open', waitlist: r.spots === '0w' }); continue; }
     const s = of(r.id);
     if (r.gone) { off.push({ do: 'delete', slot: s.id, rev: s.rev }); continue; }
@@ -430,9 +452,10 @@ function everyPlace(v) {
     if (box.tagName === 'SELECT') { let o = $('option[data-new]', box); if (!o) { o = document.createElement('option'); o.dataset.new = ''; box.prepend(o); } o.value = v; o.textContent = v || 'No place yet'; o.selected = true; } else box.value = v;
   });
 }
+const sameTwice = (ed) => { const on = ed.rows.filter(isOn); return on.find((r, i) => on.some((x, j) => j > i && x.time === r.time && x.group === r.group)); };
 async function saveDay(b) {
-  const live = edit.rows.filter(isOn), twice = live.find((r, i) => live.some((x, j) => j > i && x.time === r.time && x.group === r.group));
-  if (twice) { edit.fail = 'Not saved. Two times on this day are the same. Change one of them.'; mark(); return; }
+  if (sameTwice(edit)) { edit.fail = `${edit.wk ? '' : 'Not saved. '}Two times on this day are the same. Change one of them.`; mark(); return; }
+  if (edit.wk) { byTime(edit); backToWeek(); return; }
   if (edit.date === 'new' && !edit.on) { $('#d-date').focus(); edit.fail = 'Pick the day first.'; mark(); return; }
   const ops = dayOps(), date = edit.date === 'new' ? edit.on : edit.date, sent = JSON.stringify(ops);
   if (edit.sent !== sent) { edit.sent = sent; edit.idem = newIdem(); } // the same press sent twice counts once
@@ -443,11 +466,95 @@ async function saveDay(b) {
   if (next) window.scrollTo(0, 0); else $(`[data-day="${date}"]`)?.closest('.day').scrollIntoView({ block: 'center' });
 }
 
-// ---------- A new week ----------
-function drawWeek() {
+// ---------- A whole week, day by day. Each day opens in the same pencil screen, and one Save puts it all up ----------
+let wk = null; // { mon, days: { date: a day like the pencil's } }
+const WEEK = 'pks-week';
+const clockOf = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`; };
+const byTime = (ed) => ed.rows.sort((a, b) => a.time.localeCompare(b.time));
+const weekDays = (mon) => Array.from({ length: 7 }, (_, i) => plusDay(mon, i));
+const weekOps = () => Object.values(wk.days).flatMap((d) => dayOps(d));
+const weekDirty = () => !!wk && weekOps().length > 0;
+const unsaved = () => (wk ? weekDirty() : view === 'day' && dirty());
+const dropWeek = () => { if (edit?.wk) edit = null; wk = null; store.set(WEEK, ''); };
+const keepWeek = () => store.set(WEEK, weekDirty() ? JSON.stringify({ wk: { ...wk, fail: '' }, at: Date.now() }) : '');
+const wday = (iso) => { const list = onDay(iso); return { wk: true, iso, date: list.length ? iso : 'new', on: iso, title: longDay(iso), rows: list.map(rowOf) }; };
+// Opens on the first week, from next week on, that's still mostly empty. This week, if nothing is up at all
+const nextNew = () => { if (!week.slots.some((s) => !s.closed)) return nowWeek(); let m = plusDay(nowWeek(), 7); while (m < farWeek() && weekDays(m).filter((d) => onDay(d).some((s) => !s.closed)).length > 2) m = plusDay(m, 7); return m; };
+function startWeek(mon = nextNew()) {
+  edit = null; wk = { mon, days: Object.fromEntries(weekDays(mon).filter((d) => d >= week.today).map((d) => [d, wday(d)])) };
+  view = 'week'; drawBuild(); window.scrollTo(0, 0);
+}
+function unsavedWeek() {
+  let d; try { d = JSON.parse(store.get(WEEK) || 'null'); } catch { d = null; }
+  if (!d?.wk?.days || Date.now() - d.at > 24 * 3600_000 || d.wk.mon < nowWeek()) { store.set(WEEK, ''); return false; }
+  wk = d.wk; for (const iso of Object.keys(wk.days)) if (iso < week.today) delete wk.days[iso];
+  rebase();
+  if (!weekDirty()) { dropWeek(); return false; }
+  view = 'week'; drawBuild(); $('[data-unsaved]').textContent = 'Not saved yet. Your week is still here.';
+  return true;
+}
+const goTo = (to) => { if (/^\d/.test(to)) startWeek(to); else { view = to; redraw(); window.scrollTo(0, 0); } };
+const leaveWeek = (to) => sheet(`<h2>Save the week of ${esc(md(wk.mon))}?</h2><p>Your changes aren’t on the site yet.</p><div class="stack"><button class="btn btn-red" data-keepweek>Save</button><button class="btn btn-ghost-dark" data-dropweek="${esc(to)}">Leave without saving</button></div>`, {});
+const groupOf = (r) => r.group.split('|')[1] || GROUP[r.group] || 'All levels';
+const spotsWord = (v) => ({ open: 'Open', 0: 'Booked', '0w': 'Booked, waitlist' }[v] || (v === '1' ? '1 spot' : `${v} spots`));
+// The nearest week before this one with times on it, the last seven days included
+const lastWeek = () => { const all = [...week.past, ...week.slots].filter((s) => !s.closed && mondayOf(s.date) < wk.mon); return all.length ? mondayOf(all.map((s) => s.date).sort().at(-1)) : null; };
+const emptyDays = () => Object.values(wk.days).filter((d) => !d.rows.some(isOn));
+const wasOn = (iso) => [...week.past, ...week.slots].filter((s) => s.date === iso);
+const fillable = (from) => { const gap = (new Date(`${wk.mon}T12:00:00Z`) - new Date(`${from}T12:00:00Z`)) / 864e5; return emptyDays().map((d) => ({ d, rows: freshRows(wasOn(plusDay(d.iso, -gap))) })).filter((x) => x.rows.length); };
+function drawBuild() {
+  if (!wk) { startWeek(); return; }
+  const from = lastWeek(), fill = from ? fillable(from) : [];
+  show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Put up a week</h1>${weekNav(wk.mon)}
+    ${fill.length ? `<button type="button" class="btn btn-dark" data-copyweek="${from}">${emptyDays().length === Object.keys(wk.days).length ? `Start with a copy of ${esc(weekSpan(from))}` : `Fill the empty days from ${esc(weekSpan(from))}`}</button>` : ''}
+    <form class="stack" data-weekform>${weekDays(wk.mon).map((iso) => {
+      const d = wk.days[iso];
+      if (!d) return `<section class="card day wd is-past"><h3>${esc(longDay(iso))}</h3><p class="day-place">This day has passed.</p></section>`;
+      const on = d.rows.filter(isOn), gone = d.rows.filter((r) => r.gone).length;
+      return `<section class="card day wd"><h3>${esc(d.title)}</h3>${on.length ? `<ul class="taps">${on.map((r) => `<li class="wt"><span class="tap-time">${esc(r.time ? clockOf(r.time) : '')}</span><span class="tap-what">${esc(groupOf(r))}<small>${esc(r.place || 'No place yet')}</small></span><span class="wt-spots">${esc(spotsWord(r.spots))}</span></li>`).join('')}</ul>` : '<p class="day-place">No times. Parents won’t see this day.</p>'}
+        ${gone ? `<p class="day-place">${gone === 1 ? '1 time' : `${gone} times`} will be deleted when you save.</p>` : ''}
+        <div class="wd-do"><button type="button" class="btn btn-line" data-wday="${iso}" aria-label="${esc(`${on.length ? 'Edit' : 'Add times to'} ${d.title}`)}">${on.length ? 'Edit' : '+ Add times'}</button>${on.length ? `<button type="button" class="btn btn-line" data-wcopy="${iso}" aria-label="${esc(`Duplicate ${d.title}`)}">Duplicate</button>` : ''}</div></section>`;
+    }).join('')}
+      <button type="button" class="link" data-go="paste">Or paste your list</button>
+      <div class="day-save"><p data-unsaved role="status" hidden></p><button type="submit" class="btn btn-red">Save this week</button></div></form>`);
+  markWeek();
+}
+function markWeek() {
+  const p = $('[data-unsaved]'), d = weekDirty();
+  keepWeek();
+  if (!p) return;
+  p.textContent = wk.fail || (d ? 'Not saved yet' : ''); p.classList.toggle('is-bad', !!wk.fail); p.hidden = !p.textContent;
+}
+function openWday(iso) {
+  edit = wk.days[iso]; edit.touched = false; edit.fail = ''; wk.fail = ''; editing = edit.date; view = 'day';
+  if (!edit.rows.some(isOn)) { const near = Object.values(wk.days).flatMap((d) => d.rows).filter(isOn).at(-1)?.place || ''; edit.rows.push({ ...newRow([]), place: near, blank: true }); }
+  drawDay(); window.scrollTo(0, 0);
+}
+function backToWeek() { const iso = edit.iso; edit.rows.forEach((r) => { delete r.blank; }); edit = null; view = 'week'; drawBuild(); $(`[data-wday="${iso}"]`)?.closest('.day').scrollIntoView({ block: 'center' }); }
+const copyInSheet = (iso) => sheet(`<h2>Copy ${esc(longDay(iso))} to</h2><p>Players don’t copy. Tap as many days as you like.</p><div class="stack">${Object.keys(wk.days).filter((d) => d !== iso).map((d) => `<button type="button" class="btn btn-ghost-dark" data-wcopyfrom="${iso}" data-wto="${d}">${esc(longDay(d))}${wk.days[d].rows.some(isOn) ? ', add to its times' : ''}</button>`).join('')}<button type="button" class="btn btn-red" data-shut data-shutcopy>Cancel</button></div>`, {});
+const addRows = (d, rows) => { d.rows.push(...rows.filter((r) => !d.rows.some((x) => isOn(x) && x.time === r.time && x.group === r.group))); byTime(d); };
+function copyIn(from, to) {
+  const rows = wk.days[from].rows.filter(isOn).map((r) => {
+    const s = r.id && of(r.id), same = s && r.spots === r.base.spots ? freshRows([{ ...s, closed: false }])[0].spots : /^0/.test(r.spots) ? 'open' : r.spots;
+    return { time: r.time, group: r.group, place: r.place, own: r.group.includes('|') ? r.group : '', spots: same };
+  });
+  addRows(wk.days[to], rows); wk.fail = ''; keepPlace(drawBuild);
+}
+function copyWeek(from) { for (const { d, rows } of fillable(from)) addRows(d, rows); wk.fail = ''; keepPlace(drawBuild); }
+async function saveWeek(b) {
+  const bad = Object.values(wk.days).find(sameTwice), ops = weekOps(), sent = JSON.stringify(ops);
+  if (bad) { wk.fail = `Not saved. ${bad.title} has two times that are the same. Change one of them.`; markWeek(); return; }
+  if (!ops.length) { toast('Nothing was changed.'); return; }
+  if (wk.sent !== sent) { wk.sent = sent; wk.idem = newIdem(); }
+  wk.fail = '';
+  if (await press(b, () => send(ops, { id: wk.idem }), 'Saving…')) window.scrollTo(0, 0); else if (wk) markWeek();
+}
+
+// ---------- Or paste the list she writes to families ----------
+function drawPaste() {
   const p = plan;
   const list = p && [...p.ops.map((o, i) => ({ o, i, kind: 'op' })), ...p.extra.map((o, i) => ({ o, i, kind: 'extra' }))];
-  show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>New week</h1>
+  show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Paste your list</h1>
     ${!p ? `<form class="card" data-read><div class="field"><label for="week">Paste or say it the way you write it to families</label><textarea id="week" maxlength="19000" placeholder="Tuesday Troy Park\n4pm HS room for 3\n5pm open\n6pm booked waitlist\nWednesday Covenant Park\n4pm elementary room for 2">${esc(store.get(TYPED))}</textarea></div><button class="btn btn-red" type="submit">Check it</button><p class="muted">Start a new line for each day and each time. You see the list before anything goes up.</p></form>`
     : `${p.ops.length ? `<div class="card"><h2>Check this first</h2><ul class="lines">${p.ops.map((o) => changeLine(o.line)).join('')}</ul>${p.same ? `<p class="muted">${p.same} more ${p.same === 1 ? 'is' : 'are'} already on the site like this.</p>` : ''}</div>` : `<div class="card"><p>${p.same ? 'All of that is already on the site.' : 'I couldn’t find any times in that. Put the day on its own line, then one time on each line under it.'}</p></div>`}
       ${p.extra.length ? `<div class="card card-gold"><h3>On the site, but not in your list</h3><p>Tick any that should come off.</p>${p.extra.map((o, i) => `<label class="tick"><input type="checkbox" data-extra="${i}"><span>${esc(o.line.when)}${o.line.about ? `, ${esc(o.line.about)}` : ''}: ${esc(o.line.from)}</span></label>`).join('')}</div>` : ''}
@@ -468,11 +575,11 @@ function letter(monday) {
     const places = [...new Set(d.map((s) => s.place || 'place to come'))];
     return ['', `${d[0].day}${places.length === 1 ? `, ${places[0]}` : ''}`, ...d.map((s) => `${s.time} ${GRADES[s.what] || s.what}: ${s.state}${places.length > 1 ? `, ${s.place || 'place to come'}` : ''}${s.price ? `, ${s.price}` : ''}`)];
   });
-  return { subject, body: ['Hi keepers and families,', '', 'Here are this week’s times:', ...lines, '', 'See what’s still open and ask for a spot:', `${week.site}/#private`, '', 'Laurie'].join('\n') };
+  return { subject, body: ['Hi keepers and families,', '', `Here are ${monday === nowWeek() ? 'this week’s times' : `the times for ${weekSpan(monday)}`}:`, ...lines, '', 'See what’s still open and ask for a spot:', `${week.site}/#private`, '', 'Laurie'].join('\n') };
 }
 function drawEmail() {
   const weeks = [...new Set(week.slots.filter((s) => !s.closed).map((s) => mondayOf(s.date)))];
-  if (!weeks.includes(emailWeek)) emailWeek = weeks.at(-1);
+  if (!weeks.includes(emailWeek)) emailWeek = weeks.includes(shown) ? shown : weeks[0];
   if (!emailWeek) { view = 'list'; draw(); return; }
   const l = letter(emailWeek);
   show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Email families</h1>
@@ -509,7 +616,7 @@ document.addEventListener('click', async (e) => {
   else if (d.nextdone !== undefined) { next = null; keepPlace(draw); }
   else if (d.day) startDay(d.day);
   else if (d.copyday) copySheet(d.copyday);
-  else if (d.drop) { const r = edit.rows[+d.drop]; if (r.id) r.gone = true; else edit.rows.splice(+d.drop, 1); keepPlace(drawDay); }
+  else if (d.drop) { edit.touched = true; const r = edit.rows[+d.drop]; if (r.id) r.gone = true; else edit.rows.splice(+d.drop, 1); keepPlace(drawDay); }
   else if (d.back) { const r = edit.rows[+d.back]; if (r.gone) r.gone = false; else r.off = false; keepPlace(drawDay); }
   else if (d.wipe !== undefined) {
     const all = week.slots.filter((s) => s.date === edit.date), inn = all.flatMap((s) => (s.closed ? [] : s.people)).length;
@@ -521,17 +628,24 @@ document.addEventListener('click', async (e) => {
   else if (d.more) more(d.more);
   else if (d.undo) { b.disabled = true; try { const r = await api('coach', { action: 'undo', id: d.undo }); week = r.week; next = null; keepPlace(redraw); await prove({ what: 'Undone', id: '' }); } catch (x) { b.disabled = false; await trouble(x); } }
   else if (d.go && view === 'day' && dirty()) leaveDay();
-  else if (d.go) { dropDay(); view = d.go; found = null; plan = null; heard = null; picks = []; redraw(); window.scrollTo(0, 0); }
+  else if ((d.go || d.wk) && view === 'week' && weekDirty()) leaveWeek(d.go || d.wk);
+  else if (d.wk) { if (view === 'week') startWeek(d.wk); else { shown = d.wk; keepPlace(draw); $(`.wk [data-wk="${plusDay(d.wk, b.nextElementSibling ? -7 : 7)}"]:not([disabled])`)?.focus({ preventScroll: true }); } }
+  else if (d.build) startWeek(d.build);
+  else if (d.wday) openWday(d.wday);
+  else if (d.wback !== undefined) { if (!edit.touched) edit.rows = edit.rows.filter((r) => !r.blank); byTime(edit); backToWeek(); }
+  else if (d.wcopy) copyInSheet(d.wcopy);
+  else if (d.copyweek) copyWeek(d.copyweek);
+  else if (d.go) { dropDay(); dropWeek(); view = d.go; found = null; plan = null; heard = null; picks = []; redraw(); window.scrollTo(0, 0); }
   else if (d.pick !== undefined) { picks.push(d.pick); await ask(b); }
   else if (d.never !== undefined) { heard = null; picks = []; keepPlace(draw); }
   else if (d.yes !== undefined) { const was = said; said = ''; if (!await press(b, () => send(heard.ops.map(({ line, ...o }) => o)), 'Changing it…')) { said = was; const t = $('#tell'); if (t && !t.value) t.value = was; } }
-  else if (d.fix !== undefined) { plan = null; drawWeek(); }
+  else if (d.fix !== undefined) { plan = null; drawPaste(); }
   else if (d.post !== undefined) {
     const off = $$('[data-extra]:checked', main).map((c) => plan.extra[+c.dataset.extra]);
     const ops = [...plan.ops.flatMap(({ also = [], line, ...o }) => [o, ...also]), ...off.map(({ line, ...o }) => o)];
     if (!ops.length) { toast('Tick what should come off, or go back.'); return; }
     const keep = plan;
-    if (await press(b, () => send(ops), 'Posting…')) { store.set(TYPED, ''); view = 'list'; draw(); window.scrollTo(0, 0); } else if (week && view === 'week') { plan = keep; }
+    if (await press(b, () => send(ops), 'Posting…')) { store.set(TYPED, ''); view = 'list'; draw(); window.scrollTo(0, 0); } else if (week && view === 'paste') { plan = keep; }
   } else if (d.week) { emailWeek = d.week; drawEmail(); }
   else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}&body=${encodeURIComponent($('#m-body').value.replace(/\r?\n/g, '\r\n'))}`;
   else if (d.copymail !== undefined) toast(await copy($('#m-body').value) ? 'Copied. Paste it into a new email.' : 'That didn’t copy. Press and hold the message to copy it.');
@@ -552,6 +666,7 @@ main.addEventListener('submit', async (e) => {
   if (!week || week.booking) return;
   const f = e.target, b = $('[type=submit]', f);
   if (f.dataset.dayform !== undefined) { e.preventDefault(); await saveDay(b); return; }
+  if (f.dataset.weekform !== undefined) { e.preventDefault(); await saveWeek(b); return; }
   if (f.dataset.players !== undefined) {
     e.preventDefault(); pasted = $('#players').value;
     if (!pasted.trim()) { $('#players').focus(); return; }
@@ -562,7 +677,7 @@ main.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = $('#week').value; store.set(TYPED, text);
     if (!text.trim()) { $('#week').focus(); return; }
-    try { plan = await press(b, () => api('coach', { action: 'week', text })); drawWeek(); } catch (x) { await trouble(x); }
+    try { plan = await press(b, () => api('coach', { action: 'week', text })); drawPaste(); } catch (x) { await trouble(x); }
   }
 });
 main.addEventListener('keydown', (e) => { if (e.target.id === 'tell' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
@@ -573,7 +688,7 @@ async function refresh() {
   try { const w = await api('coach'), look = (x) => JSON.stringify([x?.slots, x?.changes, x?.alerts, x?.auto]), same = look(w) === look(week); week = w; rebase(); if (w.booking) window.location.reload(); else if (!same) { keepPlace(redraw); if (view === 'list') prove(); } return true; } catch (e) { if (e.status === 401) signin(); return false; }
 }
 const showAsked = () => { const el = asked && document.getElementById(`r-${asked}`); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('is-new'); } else if (asked) toast('That one has been answered or changed already.'); asked = null; };
-navigator.serviceWorker?.addEventListener('message', async (e) => { if (e.data?.open !== undefined) { if (view === 'day' && dirty()) { toast('A request is waiting. Save this day first, then you’ll see it at the top.'); return; } asked = e.data.open; if (view !== 'list') view = 'list'; if (week) { await refresh(); showAsked(); } } else if (quiet()) refresh(); });
+navigator.serviceWorker?.addEventListener('message', async (e) => { if (e.data?.open !== undefined) { if (unsaved()) { toast('A request is waiting. Save first, then you’ll see it at the top.'); return; } asked = e.data.open; if (view !== 'list') { dropDay(); dropWeek(); view = 'list'; } if (week) { await refresh(); showAsked(); } } else if (quiet()) refresh(); });
 setInterval(() => { if (!document.hidden && quiet()) refresh(); }, 30_000);
 const quiet = () => week && !week.booking && !sending && view === 'list' && !heard && !$('dialog[open], details[open]') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && quiet()) refresh(); });
@@ -582,7 +697,7 @@ let version = null;
 const newer = async () => { try { const t = (await fetch('/app/board.js', { method: 'HEAD', cache: 'no-store' })).headers.get('etag'); if (version && t && t !== version && quiet() && !$('.toast') && !next) window.location.reload(); else version ||= t; } catch { /* later */ } };
 newer(); setInterval(() => { if (!document.hidden) newer(); }, 60_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) newer(); });
-window.addEventListener('beforeunload', (e) => { if (view === 'day' && week && dirty()) e.preventDefault(); });
+window.addEventListener('beforeunload', (e) => { if (week && unsaved()) e.preventDefault(); });
 const line = () => { document.body.classList.toggle('is-offline', !navigator.onLine); };
 window.addEventListener('offline', line);
 window.addEventListener('online', async () => { line(); if (quiet()) await refresh(); });

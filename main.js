@@ -108,13 +108,21 @@
       </li>`;
     };
     let level = 'all';
+    // One week at a time, Monday to Sunday. Only weeks with something posted, and never one that's over
+    const mondayOf = (d) => { const x = new Date(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+    const weekOf = (d) => { const x = dateOf(d); return x ? localISO(mondayOf(x)) : ''; };
+    const nowWeek = localISO(mondayOf(new Date(`${schoolToday}T12:00:00`)));
+    const weeksUp = () => [...new Set(pt.days.filter((d) => !isOver(d)).map(weekOf))].sort();
+    let shown = null;
     const draw = () => {
+    const weeks = pt.live ? weeksUp() : [];
+    if (!weeks.includes(shown)) shown = weeks[0] ?? null;
     if (!pt.live && !pt.weekOf && pt.weekStart) {
       const start = dateOf({ day: 'monday' });
       const end = new Date(start); end.setDate(end.getDate() + 6);
       pt.weekOf = span(start, end);
     }
-    ptGrid.innerHTML = pt.days.map((d, di) => (isOver(d) ? '' : `
+    ptGrid.innerHTML = pt.days.map((d, di) => (isOver(d) || (pt.live && weekOf(d) !== shown) ? '' : `
       <article class="pt-day" data-pt-day>
         <header>
           <h3>${esc(d.day)}${dateOf(d) ? ` <span class="pt-date">${md(dateOf(d))}</span>` : ''}</h3>
@@ -133,9 +141,16 @@ ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place.
     $('[data-pt-ask]').hidden = !over;
     $('[data-pt-loading]').hidden = true;
     $('[data-pt-full]').hidden = !pt.full;
-    if (pt.live && !over) weekEl.textContent = span(dateOf(pt.days[0]), dateOf(pt.days[pt.days.length - 1]));
+    if (pt.live && !over) {
+      const start = new Date(`${shown}T12:00:00`), end = new Date(start); end.setDate(end.getDate() + 6);
+      const soon = new Date(`${nowWeek}T12:00:00`); soon.setDate(soon.getDate() + 7);
+      weekEl.textContent = span(start, end);
+      $('#private-title').textContent = shown === nowWeek ? 'This week’s sessions' : shown === localISO(soon) ? 'Next week’s sessions' : `Sessions for ${span(start, end)}`;
+    }
     else if (pt.weekOf) weekEl.textContent = `Week of ${pt.weekOf}`;
     weekEl.hidden = !weekEl.textContent;
+    const at = weeks.indexOf(shown);
+    $$('[data-pt-go]').forEach((b) => { const to = weeks[at + +b.dataset.ptGo]; b.hidden = !to || over; b.dataset.to = to || ''; });
     if (pt.live && !pt.booking) $('[data-pt-how]').textContent = pt.ask ? 'This list is live. Ask for a time and it’s held for you while Laurie answers.' : 'Laurie keeps this list up to date herself. Send a request and she’ll confirm by email or text before it’s booked.';
     if (pt.booking) $('[data-pt-how]').textContent = 'This list is live. Book a time and it’s held for you right away. Laurie confirms with the location and a calendar hold.' + (pt.line ? ` Rather text? Send a day and time, like “Tuesday 5pm”, to ${pt.line}. Message and data rates may apply. Reply STOP to end.` : '');
     applyLevel(level);
@@ -157,6 +172,12 @@ ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place.
       });
     };
     levelChips.forEach((c) => c.addEventListener('click', () => applyLevel(c.dataset.level)));
+    $$('[data-pt-go]').forEach((b) => b.addEventListener('click', () => {
+      if (!b.dataset.to) return;
+      shown = b.dataset.to; draw();
+      const head = $('[data-pt-week]'); head.focus({ preventScroll: true });
+      if (b.dataset.ptGoEnd !== undefined) head.scrollIntoView({ block: 'center' });
+    }));
 
     // ---------- Request sheet: parents fill in details once, then send by text, email, Gmail or copy ----------
     const dlg = $('[data-book]');
@@ -283,6 +304,7 @@ ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place.
       window.history.replaceState(null, '', `${window.location.pathname}#private`);
       $('#private').scrollIntoView({ behavior: 'instant' });
       const di = pt.booking || pt.ask ? pt.days.findIndex((d) => d.sessions.some((s) => s.id === want)) : -1;
+      if (di >= 0) { shown = weekOf(pt.days[di]); draw(); }
       const btn = di >= 0 && $(`[data-req^="${di}:${pt.days[di].sessions.findIndex((s) => s.id === want)}"]`, ptGrid);
       if (btn) openSheet(btn);
       else { const gone = $('[data-pt-gone]'); gone.hidden = false; }

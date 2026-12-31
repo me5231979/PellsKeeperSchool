@@ -17,10 +17,13 @@ export const state = (s) => (s.gone ? 'Deleted' : s.closed ? 'Off the site' : s.
 export async function board() {
   const now = clock.now();
   const slots = (await q(`${LEFT} where not s.gone and s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at, s.id`, [now, new Date(+now + AHEAD)])).map((s) => left(s));
+  // The last week, so a new one can start from a copy of it. Only what she offered, nobody's name
+  const past = await q('select * from slots where not gone and not closed and starts_at > $1 and starts_at <= $2 order by starts_at', [new Date(+now - 8 * 24 * HOUR), now]);
   const people = await q("select id, slot_id, status, keeper, grade, parent, phone, added_by, created_at, kind, age, experience, listed, auto, seen_at from bookings where slot_id = any($1) and status in ('held','confirmed','waiting') order by seq", [slots.map((s) => s.id)]);
   const changes = await q('select id, at, what, undone_at from changes where at > $1 order by seq desc limit 12', [new Date(+now - 7 * 24 * HOUR)]);
   return {
     booking: false, now, today: isoDay(now), slots: slots.map((s) => ({ ...plain(s), people: people.filter((b) => b.slot_id === s.id).map((b) => ({ id: b.id, status: b.status, keeper: b.keeper, grade: b.grade, parent: b.parent, phone: b.phone, by: b.added_by, at: b.created_at, kind: b.kind, age: b.age, experience: b.experience, listed: b.listed, auto: b.auto && !b.seen_at })) })),
+    past: past.map((s) => ({ ...plain(s), people: [] })),
     changes: changes.map((c) => ({ id: c.id, at: c.at, what: c.what, undone: !!c.undone_at })),
     auto: await isAuto(), players: await roster(),
     places: (await q('select place from slots where place is not null group by place order by count(*) desc limit 5')).map((r) => r.place),
