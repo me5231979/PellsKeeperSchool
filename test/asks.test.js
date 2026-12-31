@@ -66,22 +66,24 @@ test('a request holds the spot, reaches her phone without a name on it, and Appr
   await keep(h, p.sub); sent.length = 0;
   const r = await family('Monday 1/4 4pm');
   assert.equal(r.status, 'held');
-  assert.equal(await sees('Monday 1/4 4pm'), 'Booked: Maya held');
-  assert.equal((await pub('2027-01-04', '4pm')).booked, true, 'nobody else can take it while it waits');
+  assert.equal(await sees('Monday 1/4 4pm'), '1 spot left: Maya held');
+  const held = await pub('2027-01-04', '4pm');
+  assert.deepEqual([held.spots, held.booked, held.asked], [1, undefined, true], 'the number waits for her answer, and nobody else can ask for it');
   assert.equal(sent.length, 1);
   const note = open(p, sent[0].body);
   assert.deepEqual([note.title, note.body, note.count], ['New request', 'Monday 1/4, 4pm, Red group. Tap to approve or decline.', 1]);
   assert.ok(!/maya|dana|555/i.test(JSON.stringify(note)));
   assert.ok(!sent[0].body.includes('Monday'));
-  await assert.rejects(family('Monday 1/4 4pm', { keeper: 'Zoe', phone: '410-555-0177' }), { code: 'taken' });
+  await assert.rejects(family('Monday 1/4 4pm', { keeper: 'Zoe', phone: '410-555-0177' }), (e) => e.code === 'taken' && /already asked for the last spot/.test(e.message));
   const heard = await hear('approve');
   assert.deepEqual([heard.now, heard.ops.length], [true, 1]);
   const c = await apply(flat(heard), id());
   assert.equal(c.what, 'Maya is in for Monday 1/4, 4pm');
   assert.equal((await look(r.t.split('.')[0])).b.status, 'confirmed');
   await assert.rejects(apply([{ do: 'no', person: r.t.split('.')[0] }], id()), { code: 'stale' });
+  assert.equal((await pub('2027-01-04', '4pm')).booked, true);
   await undo(c.id);
-  assert.equal(await sees('Monday 1/4 4pm'), 'Booked: Maya held');
+  assert.equal(await sees('Monday 1/4 4pm'), '1 spot left: Maya held');
   await go('decline maya');
   assert.equal(await sees('Monday 1/4 4pm'), '1 spot left: ');
   // A phone that turned alerts off, or was switched off, gets nothing more
@@ -101,7 +103,7 @@ test('the last spot, asked for by twelve families at once, goes to one', async (
   const idem = id(), one = await family('Tuesday 1/5 4pm', { idem }), two = await family('Tuesday 1/5 4pm', { idem }), three = await family('Tuesday 1/5 4pm');
   assert.equal(one.t, two.t);
   assert.deepEqual([three.status, (await look(three.t.split('.')[0])).b.status], ['held', 'held'], 'it looks like any other request');
-  assert.equal(await sees('Tuesday 1/5 4pm'), '1 spot left: Maya held');
+  assert.equal(await sees('Tuesday 1/5 4pm'), '2 spots left: Maya held');
   // The parent gives it back, and her phone hears
   await giveBack(one.t.split('.')[0], fine); await giveBack(one.t.split('.')[0], fine);
   assert.equal(await sees('Tuesday 1/5 4pm'), '2 spots left: ');
@@ -128,23 +130,23 @@ test('she adds and takes off by name, and sees it in full first', async () => {
     ['add Sunday 2 pm open, for 3', 'Sunday 1/10, 2pm New>3 spots left'],
     ['cancel Saturday 9', 'Saturday 1/9, 9am 2 spots left>Off the site'],
     ['no 9 on saturday', 'Saturday 1/9, 9am 2 spots left>Off the site'],
-    ['3 o’clock tuesday is booked', 'Tuesday 1/5, 3pm Open>Booked'],
+    ['3 o’clock tuesday is booked', 'Tuesday 1/5, 3pm 5 spots open>Booked'],
   ]) assert.equal(await say(text, picks), want, text);
   await go('add Emma to Monday 4 pm'); await go('add Emma to Saturday 9'); await go('add Zoe to Saturday 9');
   assert.equal((await pub('2027-01-04', '4pm')).booked, true);
   assert.ok(!/emma|zoe/i.test(JSON.stringify(await publicWeek())), 'names never leave her page');
   for (const [text, want, picks] of [
-    ['Emma cancelled Monday 4 pm', 'Monday 1/4, 4pm Booked>Emma is out, 1 spot left'],
-    ['emma can’t make it saturday', 'Saturday 1/9, 9am Booked>Emma is out, 1 spot left'],
-    ['take Emma off Monday', 'Monday 1/4, 4pm Booked>Emma is out, 1 spot left'],
-    ['Emma’s mom cancelled monday at 4', 'Monday 1/4, 4pm Booked>Emma is out, 1 spot left'],
+    ['Emma cancelled Monday 4 pm', 'Monday 1/4, 4pm Booked, waitlist>Emma is out, 1 spot left'],
+    ['emma can’t make it saturday', 'Saturday 1/9, 9am Booked, waitlist>Emma is out, 1 spot left'],
+    ['take Emma off Monday', 'Monday 1/4, 4pm Booked, waitlist>Emma is out, 1 spot left'],
+    ['Emma’s mom cancelled monday at 4', 'Monday 1/4, 4pm Booked, waitlist>Emma is out, 1 spot left'],
     ['Emma cancelled', 'ASK Monday 1/4, 4pm, Emma|Saturday 1/9, 9am, Emma'],
     ['remove Zoey', 'ASK Zoe'],
-    ['remove Zoey', 'Saturday 1/9, 9am Booked>Zoe is out, 1 spot left', ['Zoe']],
+    ['remove Zoey', 'Saturday 1/9, 9am Booked, waitlist>Zoe is out, 1 spot left', ['Zoe']],
     ['someone cancelled Saturday 9', 'ASK Saturday 1/9, 9am, Emma|Saturday 1/9, 9am, Zoe'],
     ['Emma cancelled Tuesday 3', '! Emma isn’t in a session Tuesday at 3. I have Monday 1/4, 4pm and Saturday 1/9, 9am.'],
     ['add Emma to Monday 4 pm', '! Emma is already in Monday 1/4, 4pm. If this is a different Emma, add the first letter of the last name.'],
-    ['Emma cancelled Monday 4, add Kate to Monday 4', 'Monday 1/4, 4pm Booked>Emma is out, 1 spot left; Monday 1/4, 4pm 1 spot left>Kate is in, booked'],
+    ['Emma cancelled Monday 4, add Kate to Monday 4', 'Monday 1/4, 4pm Booked, waitlist>Emma is out, 1 spot left; Monday 1/4, 4pm 1 spot left>Kate is in, booked'],
     ['Emily and her sister cancelled Monday 4', '! I didn’t understand “Emily”.; ! I didn’t understand “her”, so I left that session alone.'],
     ['add May to Monday 3 pm', 'Monday 1/4, 3pm 3 spots left>May is in, 2 spots left'],
     ['cancel Bartholomew from Monday', '! I don’t see Bartholomew in any session. If you never added the name, tap the session and open a spot.'],
@@ -157,7 +159,7 @@ test('a last-minute cancel opens the spot, the waitlist can have it, and Undo pu
   assert.equal(was.what, 'Emma is out of Monday 1/4, 4pm');
   assert.equal((await pub('2027-01-04', '4pm')).spots, 1);
   await undo(was.id);
-  assert.equal(await sees('Monday 1/4 4pm'), 'Booked: Emma confirmed');
+  assert.equal(await sees('Monday 1/4 4pm'), 'Booked, waitlist: Emma confirmed');
   const s = await slot('Saturday 1/9 10am');
   await assert.rejects(apply([{ do: 'give', person: s.people[0].id }], id()), { code: 'full' });
   await apply([{ do: 'set', slot: s.id, rev: s.rev, spots: 1, counted: true }], id());
@@ -169,7 +171,7 @@ test('a last-minute cancel opens the spot, the waitlist can have it, and Undo pu
   assert.equal(await sees('Tuesday 1/5 4pm'), '2 spots left: ');
   // "Add anyway" to a full one doesn't open a spot for anyone else
   const over = await apply([{ do: 'join', slot: (await slot('Monday 1/4 4pm')).id, keeper: 'Kate', over: 'anyway' }], id());
-  assert.equal(await sees('Monday 1/4 4pm'), 'Booked: Emma confirmed, Kate confirmed');
+  assert.equal(await sees('Monday 1/4 4pm'), 'Booked, waitlist: Emma confirmed, Kate confirmed');
   await undo(over.id);
   await assert.rejects(apply([{ do: 'join', slot: (await slot('Monday 1/4 4pm')).id, keeper: 'Kate' }], id()), { code: 'full' });
   // Two phones take the same keeper off
@@ -186,10 +188,35 @@ test('numbers she sets are what’s left, whoever is already in', async () => {
   await family('Monday 1/4 3pm', { phone: '410-555-0188' });
   await go('monday 3 pm for 2'); assert.equal(await sees('Monday 1/4 3pm'), '2 spots left: Maya held');
   const [h] = (await slot('Monday 1/4 3pm')).people;
-  await apply([{ do: 'yes', person: h.id, fill: true }], id());
-  assert.equal(await sees('Monday 1/4 3pm'), 'Booked: Maya confirmed');
-  await go('monday 3 is open'); assert.equal(await sees('Monday 1/4 3pm'), '2 spots left: Maya confirmed');
-  assert.equal((await weekPlan(WEEK.replace('room for 3', 'room for 2'))).ops.length, 0);
+  await apply([{ do: 'yes', person: h.id }], id());
+  assert.equal(await sees('Monday 1/4 3pm'), '1 spot left: Maya confirmed');
+  assert.equal((await weekPlan(WEEK.replace('room for 3', 'room for 1'))).ops.length, 0);
+});
+
+test('an open time counts down from five as she says yes, and back up again', async () => {
+  await reset();
+  const T = 'Tuesday 1/5 3pm', look3 = async () => { const p = await pub('2027-01-05', '3pm'); return [(await slot(T)).state, p.booked ? 0 : p.spots, !!p.open, !!p.asked, !!p.waitlist]; };
+  assert.deepEqual(await look3(), ['5 spots open', 5, true, false, false]);
+  const fam = [];
+  for (const [i, keeper] of ['Ada', 'Bea', 'Cal', 'Dee', 'Eve'].entries()) fam.push((await family(T, { keeper, phone: `410-555-013${i}` })).t.split('.')[0]);
+  assert.deepEqual(await look3(), ['5 spots open', 5, true, true, true], 'five waiting: still five open, and the sixth is told');
+  await assert.rejects(family(T, { keeper: 'Fay', phone: '410-555-0139' }), (e) => e.code === 'taken' && /already asked/.test(e.message));
+  const seen = [];
+  for (const person of fam.slice(0, 4)) { await apply([{ do: 'yes', person }], id()); seen.push((await look3())[1]); }
+  assert.deepEqual(seen, [4, 3, 2, 1]);
+  const last = await apply([{ do: 'yes', person: fam[4] }], id());
+  assert.deepEqual(await look3(), ['Booked, waitlist', 0, false, false, true]);
+  await undo(last.id); await apply([{ do: 'no', person: fam[4] }], id());
+  assert.deepEqual(await look3(), ['1 spot left', 1, false, false, false]);
+  await go('Ada cancelled'); assert.equal((await look3())[1], 2);
+  assert.equal((await weekPlan(WEEK)).ops.length, 0, '“open” in the same list again leaves the players and the number alone');
+  await apply([{ do: 'set', slot: (await slot(T)).id, rev: (await slot(T)).rev, spots: 0, counted: true, waitlist: false }], id());
+  assert.deepEqual(await look3(), ['Booked', 0, false, false, false], 'marked Booked by hand: no waitlist unless she says so');
+  // She fills the last spot herself while a family is asking: her yes still goes through
+  await reset(); const r = await family('Monday 1/4 4pm'); await go('add Emma to Monday 4 pm');
+  assert.equal(await sees('Monday 1/4 4pm'), 'Booked, waitlist: Maya held, Emma confirmed');
+  await apply([{ do: 'yes', person: r.t.split('.')[0] }], id());
+  assert.equal((await slot('Monday 1/4 4pm')).spots, 0);
 });
 
 test('one reminder after three hours, and a family’s details go after 30 days', async () => {

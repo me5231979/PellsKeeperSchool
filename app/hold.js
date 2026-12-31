@@ -145,11 +145,11 @@ window.PellsHold = (() => {
       return;
     }
     if (data.error === 'taken' && now.ask && !data.waitlist) {
-      tell('Someone just took the last spot. Close this and pick another time.');
+      tell(`${data.message || 'Someone just took the last spot.'} Close this and pick another time.`);
       document.dispatchEvent(new CustomEvent('pells:changed'));
     } else if (data.error === 'taken') {
       now.waitlist = true;
-      tell('Someone just took the last spot. You can join the waitlist with the same details.');
+      tell(now.ask && data.message ? `${data.message} You can join the waitlist with the same details.` : 'Someone just took the last spot. You can join the waitlist with the same details.');
       document.dispatchEvent(new CustomEvent('pells:changed'));
     } else if (status === -1) tell('That didn’t get through, so we can’t tell if it worked. Press the button again. You won’t be booked twice.');
     else tell(data.message || 'Something went wrong. Try again in a minute, or text Laurie at (908) 338-7026.', data.field);

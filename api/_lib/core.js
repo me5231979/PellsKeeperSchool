@@ -227,7 +227,15 @@ const look = async (sql, id) => {
   const [s] = await sql('select * from slots where id=$1', [b.slot_id]);
   return { s, b };
 };
-export { openNow, activeIn, ACTIVE };
+// Who Laurie has said yes to. The number of spots left goes by these: a request that's still waiting doesn't move it
+const IN = "('confirmed','offered')";
+const insideOf = async (sql, slotId) => (await sql(`select count(*)::int n from bookings where slot_id=$1 and status in ${IN}`, [slotId]))[0].n;
+// A time that fills up takes a waitlist by itself. One she marked Booked by hand (it remembers what it was) only does when she says so
+export const takesWait = (s, taken) => s.waitlist || (s.was == null && taken > 0 && taken >= s.spots);
+// Everyone who asks sees "Request sent" first, and an automatic yes shows a few minutes later, like one of Laurie's. Showing it at once would tell a stranger the child is on her list
+const pause = (id) => (2 + parseInt(Buffer.from(mac(`pause:${id}`)).toString('hex').slice(0, 6), 16) % 6) * 60_000;
+export const shown = (b) => (b.auto && b.status === 'confirmed' && +clock.now() < +b.created_at + pause(b.id) ? { ...b, status: 'held' } : b);
+export { openNow, activeIn, ACTIVE, insideOf, IN };
 export const lookUp = (id) => look(q, id);
 
 // ---------- Laurie ----------
@@ -361,7 +369,7 @@ export const postWeek = (list, id) => tx(async (sql) => {
 });
 
 // ---------- What people see ----------
-const slotsFrom = (from, to) => q(`select s.*, count(b.*) filter (where b.status in ${ACTIVE})::int active,
+const slotsFrom = (from, to) => q(`select s.*, count(b.*) filter (where b.status in ${ACTIVE})::int active, count(b.*) filter (where b.status in ${IN})::int inn,
     (array_agg(b.grade order by b.created_at) filter (where b.status in ('held','confirmed') and b.grade is not null))[1] first_grade
   from slots s left join bookings b on b.slot_id=s.id where not s.gone and s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at`, [from, to]);
 
@@ -370,20 +378,22 @@ export const bookingOn = () => process.env.BOOKING === 'on';
 export async function publicWeek() {
   const now = clock.now(), on = bookingOn();
   const rows = (await slotsFrom(now, new Date(+now + (on ? 14 : 60) * 24 * HOUR))).filter((s) => !s.closed);
+  // An automatic yes doesn't move the number until the family can see it, or the number would give it away
+  if (!on) for (const b of await q("select id, slot_id, auto, status, created_at from bookings where auto and status='confirmed' and created_at > $1", [new Date(+now - 10 * 60_000)])) { const s = rows.find((x) => x.id === b.slot_id); if (s && shown(b).status === 'held') s.inn--; }
   const days = [...Map.groupBy(rows, (s) => isoDay(s.starts_at))].map(([date, list]) => {
     const places = [...new Set(list.map((s) => s.place))];
     const main = places.length === 1 ? places[0] : list.map((s) => s.place).sort((a, b) => list.filter((s) => s.place === b).length - list.filter((s) => s.place === a).length)[0];
     return {
       day: weekday(list[0].starts_at), date, location: main || 'Location to come',
       sessions: list.map((s) => {
-        const left = Math.max(0, s.spots - s.active);
+        const left = Math.max(0, s.spots - (on ? s.active : s.inn)), asked = !on && left > 0 && s.active >= s.spots; // asked: every spot left has a family waiting for Laurie's answer
         return {
           id: s.id, time: clockTime(s.starts_at), level: s.level, label: s.label || undefined, price: s.price || undefined,
           about: [s.place === main ? '' : s.place ? `This session is at ${s.place}.` : 'Location to come for this one.', s.note || ''].filter(Boolean).join(' ') || undefined,
           tag: s.level === 'all' && s.first_grade ? `${{ yellow: 'Yellow', red: 'Red', black: 'Black' }[groupOf(s.first_grade)]} so far` : undefined,
           location: s.place || (main ? 'Location to come' : undefined),
-          ...(!left ? { booked: true } : on || s.counted ? { spots: left } : {}),
-          waitlist: (!left && (on || s.waitlist)) || undefined, late: (on && +s.starts_at - CUTOFF <= +now) || undefined,
+          ...(!left ? { booked: true } : { spots: left }), open: (!on && left > 0 && !s.counted && !s.inn) || undefined, asked: asked || undefined,
+          waitlist: ((!left && on) || ((!left || asked) && takesWait(s, s.active))) || undefined, late: (on && +s.starts_at - CUTOFF <= +now) || undefined,
         };
       }),
     };

@@ -4,15 +4,15 @@ import { q, tx } from './db.js';
 import { Say, newId } from './http.js';
 import { clock, HOUR, eastern, isoDay, clockTime, dayAndDate } from './time.js';
 import { roster, isAuto, enlist } from './players.js';
-import { checkPlace, checkName, checkPhone, activeIn, ACTIVE, GRADES } from './core.js';
+import { checkPlace, checkName, checkPhone, insideOf, IN, GRADES, takesWait } from './core.js';
 
 const LEVELS = { yellow: 'Yellow group', red: 'Red group', black: 'Black group', all: 'All levels' };
 const AHEAD = 60 * 24 * HOUR;
-// What's stored is every spot there is; what she sees is what's left once the families already in are counted
-export const LEFT = `select s.*, count(b.*) filter (where b.status in ${ACTIVE})::int active from slots s left join bookings b on b.slot_id=s.id`;
-export const left = (s, active = s.active) => ({ ...s, active, spots: Math.max(0, s.spots - active) });
+// What's stored is every spot there is; what she sees, and what parents see, is what's left once the players she said yes to are counted
+export const LEFT = `select s.*, count(b.*) filter (where b.status in ${IN})::int active from slots s left join bookings b on b.slot_id=s.id`;
+export const left = (s, active = s.active) => ({ ...s, active, spots: Math.max(0, s.spots - active), waitlist: takesWait(s, active) });
 const plain = (s) => ({ id: s.id, rev: s.rev, at: s.starts_at, date: isoDay(s.starts_at), day: dayAndDate(s.starts_at), time: clockTime(s.starts_at), level: s.level, label: s.label, what: s.label || LEVELS[s.level], place: s.place, note: s.note, price: s.price, spots: s.spots, counted: s.counted, was: s.was, waitlist: s.waitlist, closed: s.closed, state: state(s) });
-export const state = (s) => (s.gone ? 'Deleted' : s.closed ? 'Off the site' : s.spots === 0 ? (s.waitlist ? 'Booked, waitlist' : 'Booked') : !s.counted ? 'Open' : s.spots === 1 ? '1 spot left' : `${s.spots} spots left`);
+export const state = (s) => (s.gone ? 'Deleted' : s.closed ? 'Off the site' : s.spots === 0 ? (s.waitlist ? 'Booked, waitlist' : 'Booked') : !s.counted && !s.active ? `${s.spots} spot${s.spots === 1 ? '' : 's'} open` : s.spots === 1 ? '1 spot left' : `${s.spots} spots left`);
 
 export async function board() {
   const now = clock.now();
@@ -57,7 +57,7 @@ export const apply = (list, id) => tx(async (sql) => {
     const [s] = await sql('select * from slots where id=$1 for update', [String(slot ?? '')]);
     if (!s || s.gone) throw new Say(409, 'stale', 'That session isn’t on the list anymore. Nothing was changed.');
     if (+s.starts_at <= +clock.now()) throw new Say(409, 'late', 'That session has already started. Nothing was changed.');
-    before.set(s.id, s); now.set(s.id, s); had.set(s.id, await activeIn(sql, s.id));
+    before.set(s.id, s); now.set(s.id, s); had.set(s.id, await insideOf(sql, s.id));
     return s;
   };
   for (const d of list) {
@@ -81,7 +81,7 @@ export const apply = (list, id) => tx(async (sql) => {
     if (first && s.rev !== d.rev) throw STALE();
     plainly.add(s.id);
     const over = {};
-    if (d.do === 'set') { const n = count(d.spots), inn = await activeIn(sql, s.id); over.spots = n + inn; over.counted = n === 0 ? s.counted : d.counted !== false; over.was = n === 0 ? (Math.max(0, s.spots - inn) || s.was) : null; if (d.waitlist !== undefined) over.waitlist = d.waitlist === true; } else if (d.do === 'off') over.closed = true;
+    if (d.do === 'set') { const n = count(d.spots), inn = await insideOf(sql, s.id); over.spots = n + inn; over.counted = n === 0 ? s.counted : d.counted !== false; over.was = n === 0 ? (Math.max(0, s.spots - inn) || s.was || (inn ? 1 : null)) : null; if (d.waitlist !== undefined) over.waitlist = d.waitlist === true; } else if (d.do === 'off') over.closed = true;
     else if (d.do === 'on') over.closed = false;
     else if (d.do === 'delete') { // nobody can be left waiting for an answer she can no longer see
       over.closed = over.gone = true;
@@ -100,7 +100,7 @@ export const apply = (list, id) => tx(async (sql) => {
   }
   const pairs = [...now].map(([k, s]) => [before.get(k), s]);
   const plainPairs = [];
-  for (const [a, b] of pairs) if (plainly.has(b.id)) plainPairs.push([a && left(a, had.get(b.id)), left(b, await activeIn(sql, b.id))]);
+  for (const [a, b] of pairs) if (plainly.has(b.id)) plainPairs.push([a && left(a, had.get(b.id)), left(b, await insideOf(sql, b.id))]);
   const what = [...tales, plainPairs.length > 3 ? `${plainPairs.length} sessions ${list.every((o) => o.do === 'add') ? 'added' : list.every((o) => o.do === 'delete') ? 'deleted' : 'changed'}` : plainPairs.map(tell).join('. ')].filter(Boolean).join('. ');
   await sql('insert into changes (id, at, what, before, after, people) values ($1,$2,$3,$4,$5,$6)', [id, clock.now(), what, JSON.stringify(pairs.map((p) => p[0])), JSON.stringify(pairs.map((p) => p[1])), JSON.stringify(people)]);
   return { id, what };
@@ -115,7 +115,7 @@ async function person(sql, d, reach) {
     const s = await reach(d.slot), keeper = checkName(d.keeper, 'keeper', 'Who is it? A first name is enough.');
     if (s.closed) throw new Say(409, 'late', `${name(s)} is off the site. Put it back first.`);
     if ((await sql("select 1 from bookings where slot_id=$1 and lower(keeper)=lower($2) and status in ('held','confirmed','waiting','offered')", [s.id, keeper])).length) throw new Say(409, 'twice', `${keeper} is already in ${name(s)}. If this is a different ${keeper}, add the first letter of the last name.`);
-    const full = s.spots - await activeIn(sql, s.id) <= 0;
+    const full = s.spots - await insideOf(sql, s.id) <= 0;
     if (full && !['wait', 'anyway'].includes(d.over)) throw new Say(409, 'full', `${name(s)} is full. Nothing was changed.`);
     const status = full && d.over === 'wait' ? 'waiting' : 'confirmed';
     const [b] = await sql(`insert into bookings (id, slot_id, status, phone, keeper, grade, added_by, idem, created_at, changed_at) values ($1,$2,$3,$4,$5,$6,'laurie',$1,$7,$7) returning id`,
@@ -132,13 +132,13 @@ async function person(sql, d, reach) {
     if (to.id === s.id) throw GONE();
     if (to.closed) throw new Say(409, 'late', `${name(to)} is off the site. Put it back first.`);
     if ((await sql("select 1 from bookings where slot_id=$1 and lower(keeper)=lower($2) and status in ('held','confirmed','waiting','offered')", [to.id, b.keeper])).length) throw new Say(409, 'twice', `${b.keeper} is already in ${name(to)}.`);
-    if (to.spots - await activeIn(sql, to.id) <= 0) throw new Say(409, 'full', `${name(to)} is full. Nothing was changed.`);
+    if (to.spots - await insideOf(sql, to.id) <= 0) throw new Say(409, 'full', `${name(to)} is full. Nothing was changed.`);
     await sql('update bookings set slot_id=$2, seen_at=$3, changed_at=$3 where id=$1', [b.id, to.id, at]);
     return { s, to, move: { id: b.id, was: b.status, now: b.status, from: s.id, to: to.id }, tale: `${b.keeper} moved to ${name(to)}` };
   }
-  const active = await activeIn(sql, s.id), over = {};
+  const active = await insideOf(sql, s.id), over = {};
   if (d.do === 'give' && s.spots - active <= 0) throw new Say(409, 'full', `${name(s)} is full again. Nothing was changed.`);
-  if (d.do === 'yes' && d.fill === true) { over.spots = active; over.was = Math.max(0, s.spots - active) || s.was; } // that was the last one she'll take
+  if (d.do === 'yes' && s.spots <= active) over.spots = active + 1; // it's full, and she said yes anyway
   const status = { yes: 'confirmed', give: 'confirmed', no: 'declined', leave: 'cancelled' }[d.do];
   await sql('update bookings set status=$2, changed_at=$3 where id=$1', [b.id, status, at]);
   // Once she says yes to a family, that player is on her list for next time

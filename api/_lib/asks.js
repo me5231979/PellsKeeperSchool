@@ -3,7 +3,8 @@
 import { q, tx } from './db.js';
 import { Say, mac, token } from './http.js';
 import { clock, HOUR, clockTime, dayAndDate, hourOf } from './time.js';
-import { checkName, checkPhone, GRADES, limit, activeIn } from './core.js';
+import { checkName, checkPhone, GRADES, limit, activeIn, insideOf, takesWait, shown } from './core.js';
+export { shown };
 import { alert } from './push.js';
 import { newId } from './http.js';
 import { match, isAuto } from './players.js';
@@ -23,9 +24,6 @@ export const tellLaurie = async (kind, s, id, opts) => alert({
 
 const PLAYED = ['new', 'under1', '1to3', 'over3'];
 const AUTO_EACH = 3; // coming up for one player at a time. After that she's asked, so a borrowed name and number can't take a whole week
-// Everyone who asks sees "Request sent" first, and an automatic yes shows a few minutes later, like one of Laurie's. Showing it at once would tell a stranger the child is on her list
-const pause = (id) => (2 + parseInt(Buffer.from(mac(`pause:${id}`)).toString('hex').slice(0, 6), 16) % 6) * 60_000;
-export const shown = (b) => (b.auto && b.status === 'confirmed' && +clock.now() < +b.created_at + pause(b.id) ? { ...b, status: 'held' } : b);
 const mayAuto = async (sql, s, p, who, left) => {
   if (!p?.level || left <= 0 || s.label || !(s.level === 'all' || s.level === p.level) || !await isAuto(sql)) return false;
   if ((await sql("select 1 from bookings where slot_id=$1 and status='waiting' limit 1", [s.id])).length) return false; // someone was there first
@@ -57,8 +55,8 @@ export async function ask(d, opts) {
     if (again) return { s, b: again, again: true }; // the same press sent twice
     const now = clock.now();
     if (+s.starts_at <= +now) throw new Say(409, 'late', 'That session has already started.');
-    const left = s.spots - await activeIn(sql, s.id);
-    if (left <= 0 && !(d.waitlist === true && s.waitlist)) throw new Say(409, 'taken', 'Someone just took the last spot.', { waitlist: s.waitlist });
+    const taken = await activeIn(sql, s.id), left = s.spots - taken, wait = takesWait(s, taken);
+    if (left <= 0 && !(d.waitlist === true && wait)) throw new Say(409, 'taken', await insideOf(sql, s.id) < s.spots ? 'Another family has already asked for the last spot. If Laurie can’t fit them in, it opens again here.' : 'Someone just took the last spot.', { waitlist: wait });
     const status = left > 0 ? 'held' : 'waiting'; // what the family is told, whoever they are
     // Whoever is typing hears what anyone would, so the form never tells a stranger where a keeper is
     if ((await sql("select 1 from bookings where slot_id=$1 and phone=$2 and lower(keeper)=lower($3) and status in ('held','confirmed','waiting','offered')", [s.id, who.phone, who.keeper])).length) {
