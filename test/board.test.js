@@ -255,8 +255,12 @@ test('several weeks up at once: a new one leaves the others alone, parents see t
   assert.deepEqual((await publicWeek()).days.map((d) => d.date), ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-09', '2027-01-11', '2027-01-13', '2027-01-31']);
   assert.equal(await heard('next monday 3 pm is booked'), 'ASK Monday 1/4|Monday 1/11');
   assert.equal(await heard('monday 1/11 3 pm is full'), 'Monday 1/11, 3pm 3 spots left>Booked');
+  await apply([{ do: 'add', date: '2027-01-10', time: '08:00', level: 'red', place: 'Troy Park', spots: 3 }], id());
+  assert.equal(await heard('move sunday 1/10 8am to thursday'), 'Sunday 1/10, 8am Move>Thursday 1/14, 8am'); // Sunday starts the week
+  assert.equal(await heard('move monday 1/11 3pm to sunday 4pm'), 'Monday 1/11, 3pm Move>Sunday 1/10, 4pm');
+  assert.equal(await heard('move saturday 1/9 9am to sunday'), 'Saturday 1/9, 9am Move>Sunday 1/10, 9am');
   at('2027-01-12', '10:00');
-  assert.deepEqual([...new Set((await board()).past.map((s) => s.date))], ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-09', '2027-01-11']);
+  assert.deepEqual([...new Set((await board()).past.map((s) => s.date))], ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-09', '2027-01-10', '2027-01-11']);
   assert.equal((await publicWeek()).days[0].date, '2027-01-13');
   at('2027-01-04', '10:00');
 });

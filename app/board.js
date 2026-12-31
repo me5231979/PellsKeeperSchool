@@ -8,7 +8,7 @@ const mailed = window.location.hash.slice(1); // a link from an email or a text,
 const onHome = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 let asked = url.searchParams.get('r'); // an alert opened this, about one request
 let next = null; // what she may want to do after a change: tell a family, or fill the spot
-let shown = null; // which week is on the screen, by its Monday
+let shown = null; // which week is on the screen, by its Sunday
 let week = null, view = 'list', heard = null, picks = [], plan = null, emailWeek = null;
 const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* storage off */ } } };
 const TYPED = 'pks-new-week';
@@ -131,15 +131,15 @@ const phones = () => (week.phones ? `<details class="card fold-card"><summary><s
   ${week.phones.map((p) => `<div class="who"><div><strong>${esc(p.name)}</strong><small>${p.on_now ? `Signed in, last used ${esc(clock(p.seen))}` : `Link not used yet. Good until ${esc(new Date(p.until).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }))}`}</small></div>${p.id === week.me.setup ? '<span class="muted">This phone</span>' : `<button class="btn btn-line" type="button" data-switchoff="${esc(p.id)}">Switch off</button>`}</div>`).join('')}
   <button class="btn btn-dark" type="button" data-invite>Make a setup link for Laurie</button>
   <div class="stack" data-link hidden><p>Text this to Laurie only. It signs in whoever opens it. It’s good for a week, and for one day after it’s first opened.</p><p class="link-box" data-url></p><div class="row"><button class="btn btn-red" type="button" data-share>Share it</button><button class="btn btn-ghost-dark" type="button" data-copylink>Copy</button></div></div></div></details>` : '');
-// Weeks run Monday to Sunday. Every day lands in its own week by its date
-const nowWeek = () => mondayOf(week.today);
+// Weeks run Sunday to Saturday. Every day lands in its own week by its date
+const nowWeek = () => weekOf(week.today);
 const farWeek = () => plusDay(nowWeek(), 49);
-const weekName = (mon) => (mon === nowWeek() ? 'This week' : mon === plusDay(nowWeek(), 7) ? 'Next week' : `Week of ${md(mon)}`);
-const weekSpan = (mon) => `${md(mon)} to ${md(plusDay(mon, 6))}`;
-const thisWeek = () => { if (!shown || shown < nowWeek()) shown = mondayOf(week.slots.find((s) => !s.closed)?.date || week.today); return shown; };
-const weekNav = (mon) => `<nav class="wk" aria-label="Weeks"><button type="button" data-wk="${plusDay(mon, -7)}"${mon <= nowWeek() ? ' disabled' : ''} aria-label="Previous week"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${weekName(mon)}<small>${weekSpan(mon)}</small></h2><button type="button" data-wk="${plusDay(mon, 7)}"${mon >= farWeek() ? ' disabled' : ''} aria-label="Next week"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></nav>`;
+const weekName = (sun) => (sun === nowWeek() ? 'This week' : sun === plusDay(nowWeek(), 7) ? 'Next week' : `Week of ${md(sun)}`);
+const weekSpan = (sun) => `${md(sun)} to ${md(plusDay(sun, 6))}`;
+const thisWeek = () => { if (!shown || shown < nowWeek()) shown = weekOf(week.slots.find((s) => !s.closed)?.date || week.today); return shown; };
+const weekNav = (sun) => `<nav class="wk" aria-label="Weeks"><button type="button" data-wk="${plusDay(sun, -7)}"${sun <= nowWeek() ? ' disabled' : ''} aria-label="Previous week"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${weekName(sun)}<small>${weekSpan(sun)}</small></h2><button type="button" data-wk="${plusDay(sun, 7)}"${sun >= farWeek() ? ' disabled' : ''} aria-label="Next week"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></nav>`;
 function draw() {
-  const mon = thisWeek(), days = [...Map.groupBy(week.slots.filter((s) => mondayOf(s.date) === mon), (s) => s.date).values()];
+  const sun = thisWeek(), days = [...Map.groupBy(week.slots.filter((s) => weekOf(s.date) === sun), (s) => s.date).values()];
   document.body.classList.add('is-board');
   const reqs = requests();
   if (navigator.setAppBadge) (reqs.length ? navigator.setAppBadge(reqs.length) : navigator.clearAppBadge()).catch(() => {});
@@ -147,7 +147,7 @@ function draw() {
     ${bell()}${nextCard()}${reqs.map(card).join('')}${booked().map(autoCard).join('')}
     <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
       ${heard ? '' : `<button class="btn ${reqs.length || next || bell() ? 'btn-dark' : 'btn-red'}" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>`}${heardCard()}</form>
-    ${weekNav(mon)}${days.length ? `<p class="hint">Tap a time when it’s booked. Tap the pencil to change a day.</p>${days.map(day).join('')}` : `<div class="card"><p><strong>Nothing is up for this week yet.</strong>${week.slots.some((s) => !s.closed) ? '' : ' Families see “Ask for this week’s times”.'}</p><button type="button" class="btn btn-red" data-build="${mon}">Put up this week</button></div>`}
+    ${weekNav(sun)}${days.length ? `<p class="hint">Tap a time when it’s booked. Tap the pencil to change a day.</p>${days.map(day).join('')}` : `<div class="card"><p><strong>Nothing is up for this week yet.</strong>${week.slots.some((s) => !s.closed) ? '' : ' Families see “Ask for this week’s times”.'}</p><button type="button" class="btn btn-red" data-build="${sun}">Put up this week</button></div>`}
     <div class="stack"><button type="button" class="btn btn-ghost-dark" data-day="new">Add a day</button><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a><button type="button" class="btn btn-ghost-dark" data-go="settings">Settings</button></div>
     ${week.changes.length ? `<details class="card fold-card"><summary><strong>What changed</strong></summary><ul class="log">${week.changes.map((c) => `<li><div>${esc(c.what)}<small>${esc(clock(c.at))}${c.undone ? ', undone' : ''}</small></div>${c.undone ? '' : `<button class="btn btn-line" type="button" data-undo="${esc(c.id)}">Undo</button>`}</li>`).join('')}</ul></details>` : ''}
     `);
@@ -218,7 +218,7 @@ async function send(ops, { from, id } = {}) {
   const old = week, about = (o) => (o.do === 'add' ? o.date : o.do === 'edit' && o.date ? o.date : (old.slots.find((s) => s.id === o.slot) || old.slots.find((s) => s.people.some((x) => x.id === o.person)))?.date), when = ops.map(about).filter(Boolean).sort()[0];
   try {
     const r = await api('coach', { action: 'do', id: id || newIdem(), ops });
-    if (when) shown = mondayOf(when); // stay on the week she just changed
+    if (when) shown = weekOf(when); // stay on the week she just changed
     week = r.week; heard = null; picks = []; plan = null; if (view === 'day' || view === 'week') { view = 'list'; dropDay(); dropWeek(); } // the day she had open may be gone now
     afterThat(ops, old);
     if (next && view === 'list') { draw(); window.scrollTo(0, 0); } else keepPlace(redraw);
@@ -467,47 +467,50 @@ async function saveDay(b) {
 }
 
 // ---------- A whole week, day by day. Each day opens in the same pencil screen, and one Save puts it all up ----------
-let wk = null; // { mon, days: { date: a day like the pencil's } }
+let wk = null; // { sun, days: { date: a day like the pencil's } }
 const WEEK = 'pks-week';
 const clockOf = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`; };
 const byTime = (ed) => ed.rows.sort((a, b) => a.time.localeCompare(b.time));
-const weekDays = (mon) => Array.from({ length: 7 }, (_, i) => plusDay(mon, i));
+const weekDays = (sun) => Array.from({ length: 7 }, (_, i) => plusDay(sun, i));
 const weekOps = () => Object.values(wk.days).flatMap((d) => dayOps(d));
 const weekDirty = () => !!wk && weekOps().length > 0;
 const unsaved = () => (wk ? weekDirty() : view === 'day' && dirty());
 const dropWeek = () => { if (edit?.wk) edit = null; wk = null; store.set(WEEK, ''); };
 const keepWeek = () => store.set(WEEK, weekDirty() ? JSON.stringify({ wk: { ...wk, fail: '' }, at: Date.now() }) : '');
 const wday = (iso) => { const list = onDay(iso); return { wk: true, iso, date: list.length ? iso : 'new', on: iso, title: longDay(iso), rows: list.map(rowOf) }; };
-// Opens on the first week, from next week on, that's still mostly empty. This week, if nothing is up at all
-const nextNew = () => { if (!week.slots.some((s) => !s.closed)) return nowWeek(); let m = plusDay(nowWeek(), 7); while (m < farWeek() && weekDays(m).filter((d) => onDay(d).some((s) => !s.closed)).length > 2) m = plusDay(m, 7); return m; };
-function startWeek(mon = nextNew()) {
-  edit = null; wk = { mon, days: Object.fromEntries(weekDays(mon).filter((d) => d >= week.today).map((d) => [d, wday(d)])) };
+// Opens on the first week, from next week on, that's still mostly empty (three days up at most). This week, if nothing is up at all
+const nextNew = () => { if (!week.slots.some((s) => !s.closed)) return nowWeek(); let m = plusDay(nowWeek(), 7); while (m < farWeek() && weekDays(m).filter((d) => onDay(d).some((s) => !s.closed)).length > 3) m = plusDay(m, 7); return m; };
+function startWeek(sun = nextNew()) {
+  edit = null; wk = { sun, days: Object.fromEntries(weekDays(sun).filter((d) => d >= week.today).map((d) => [d, wday(d)])) };
   view = 'week'; drawBuild(); window.scrollTo(0, 0);
 }
 function unsavedWeek() {
   let d; try { d = JSON.parse(store.get(WEEK) || 'null'); } catch { d = null; }
-  if (!d?.wk?.days || Date.now() - d.at > 24 * 3600_000 || d.wk.mon < nowWeek()) { store.set(WEEK, ''); return false; }
+  if (d?.wk?.mon) { d.wk.sun = weekOf(d.wk.mon); delete d.wk.mon; } // started before weeks ran from Sunday
+  if (!d?.wk?.days || Date.now() - d.at > 24 * 3600_000 || d.wk.sun < nowWeek()) { store.set(WEEK, ''); return false; }
   wk = d.wk; for (const iso of Object.keys(wk.days)) if (iso < week.today) delete wk.days[iso];
+  for (const iso of weekDays(wk.sun)) if (iso >= week.today) wk.days[iso] ||= wday(iso);
   rebase();
+  for (const iso of Object.keys(wk.days)) if (weekOf(iso) !== wk.sun && !dayOps(wk.days[iso]).length) delete wk.days[iso];
   if (!weekDirty()) { dropWeek(); return false; }
   view = 'week'; drawBuild(); $('[data-unsaved]').textContent = 'Not saved yet. Your week is still here.';
   return true;
 }
 const goTo = (to) => { if (/^\d/.test(to)) startWeek(to); else { view = to; redraw(); window.scrollTo(0, 0); } };
-const leaveWeek = (to) => sheet(`<h2>Save the week of ${esc(md(wk.mon))}?</h2><p>Your changes aren’t on the site yet.</p><div class="stack"><button class="btn btn-red" data-keepweek>Save</button><button class="btn btn-ghost-dark" data-dropweek="${esc(to)}">Leave without saving</button></div>`, {});
+const leaveWeek = (to) => sheet(`<h2>Save the week of ${esc(md(wk.sun))}?</h2><p>Your changes aren’t on the site yet.</p><div class="stack"><button class="btn btn-red" data-keepweek>Save</button><button class="btn btn-ghost-dark" data-dropweek="${esc(to)}">Leave without saving</button></div>`, {});
 const groupOf = (r) => r.group.split('|')[1] || GROUP[r.group] || 'All levels';
 const spotsWord = (v) => ({ open: 'Open', 0: 'Booked', '0w': 'Booked, waitlist' }[v] || (v === '1' ? '1 spot' : `${v} spots`));
 // The nearest week before this one with times on it, the last seven days included
-const lastWeek = () => { const all = [...week.past, ...week.slots].filter((s) => !s.closed && mondayOf(s.date) < wk.mon); return all.length ? mondayOf(all.map((s) => s.date).sort().at(-1)) : null; };
+const lastWeek = () => { const all = [...week.past, ...week.slots].filter((s) => !s.closed && weekOf(s.date) < wk.sun); return all.length ? weekOf(all.map((s) => s.date).sort().at(-1)) : null; };
 const emptyDays = () => Object.values(wk.days).filter((d) => !d.rows.some(isOn));
 const wasOn = (iso) => [...week.past, ...week.slots].filter((s) => s.date === iso);
-const fillable = (from) => { const gap = (new Date(`${wk.mon}T12:00:00Z`) - new Date(`${from}T12:00:00Z`)) / 864e5; return emptyDays().map((d) => ({ d, rows: freshRows(wasOn(plusDay(d.iso, -gap))) })).filter((x) => x.rows.length); };
+const fillable = (from) => { const gap = (new Date(`${wk.sun}T12:00:00Z`) - new Date(`${from}T12:00:00Z`)) / 864e5; return emptyDays().map((d) => ({ d, rows: freshRows(wasOn(plusDay(d.iso, -gap))) })).filter((x) => x.rows.length); };
 function drawBuild() {
   if (!wk) { startWeek(); return; }
   const from = lastWeek(), fill = from ? fillable(from) : [];
-  show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Put up a week</h1>${weekNav(wk.mon)}
+  show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Put up a week</h1>${weekNav(wk.sun)}
     ${fill.length ? `<button type="button" class="btn btn-dark" data-copyweek="${from}">${emptyDays().length === Object.keys(wk.days).length ? `Start with a copy of ${esc(weekSpan(from))}` : `Fill the empty days from ${esc(weekSpan(from))}`}</button>` : ''}
-    <form class="stack" data-weekform>${weekDays(wk.mon).map((iso) => {
+    <form class="stack" data-weekform>${[...new Set([...weekDays(wk.sun), ...Object.keys(wk.days)])].sort().map((iso) => {
       const d = wk.days[iso];
       if (!d) return `<section class="card day wd is-past"><h3>${esc(longDay(iso))}</h3><p class="day-place">This day has passed.</p></section>`;
       const on = d.rows.filter(isOn), gone = d.rows.filter((r) => r.gone).length;
@@ -564,21 +567,21 @@ function drawPaste() {
 }
 
 // ---------- The email to families, sent from Laurie's own mail ----------
-const mondayOf = (iso) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+const weekOf = (iso) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d.toISOString().slice(0, 10); };
 const md = (iso) => `${+iso.slice(5, 7)}/${+iso.slice(8)}`;
 const GRADES = { 'Yellow group': 'Yellow (gr. 3 to 5)', 'Red group': 'Red (gr. 6 to 8)', 'Black group': 'Black (gr. 9 to 12)' };
-function letter(monday) {
-  const list = week.slots.filter((s) => !s.closed && mondayOf(s.date) === monday);
+function letter(first) {
+  const list = week.slots.filter((s) => !s.closed && weekOf(s.date) === first);
   const days = [...Map.groupBy(list, (s) => s.date).values()];
   const subject = `Pells sessions, ${md(list[0].date)}${list.at(-1).date === list[0].date ? '' : ` to ${md(list.at(-1).date)}`}`;
   const lines = days.flatMap((d) => {
     const places = [...new Set(d.map((s) => s.place || 'place to come'))];
     return ['', `${d[0].day}${places.length === 1 ? `, ${places[0]}` : ''}`, ...d.map((s) => `${s.time} ${GRADES[s.what] || s.what}: ${s.state}${places.length > 1 ? `, ${s.place || 'place to come'}` : ''}${s.price ? `, ${s.price}` : ''}`)];
   });
-  return { subject, body: ['Hi keepers and families,', '', `Here are ${monday === nowWeek() ? 'this week’s times' : `the times for ${weekSpan(monday)}`}:`, ...lines, '', 'See what’s still open and ask for a spot:', `${week.site}/#private`, '', 'Laurie'].join('\n') };
+  return { subject, body: ['Hi keepers and families,', '', `Here are ${first === nowWeek() ? 'this week’s times' : `the times for ${weekSpan(first)}`}:`, ...lines, '', 'See what’s still open and ask for a spot:', `${week.site}/#private`, '', 'Laurie'].join('\n') };
 }
 function drawEmail() {
-  const weeks = [...new Set(week.slots.filter((s) => !s.closed).map((s) => mondayOf(s.date)))];
+  const weeks = [...new Set(week.slots.filter((s) => !s.closed).map((s) => weekOf(s.date)))];
   if (!weeks.includes(emailWeek)) emailWeek = weeks.includes(shown) ? shown : weeks[0];
   if (!emailWeek) { view = 'list'; draw(); return; }
   const l = letter(emailWeek);
