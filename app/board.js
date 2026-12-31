@@ -115,7 +115,7 @@ const row = (s) => `<li class="tap${s.closed ? ' is-off' : s.spots === 0 ? ' is-
   <button type="button" class="tap-more" data-more="${esc(s.id)}" aria-label="${esc(`Change ${s.day}, ${s.time}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>${whoLine(s)}</li>`;
 const day = (list) => {
   const places = [...new Set(list.filter((s) => !s.closed).map((s) => s.place || 'No place yet'))];
-  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}</p><ul class="taps">${list.map(row).join('')}</ul></section>`;
+  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}</p><ul class="taps">${list.map(row).join('')}</ul></section>`;
 };
 const changeLine = (l) => `<li><strong>${esc(l.when)}</strong>${l.about ? ` <span class="muted">${esc(l.about)}</span>` : ''}<span class="from-to"><span>${esc(l.from)}</span> <span aria-hidden="true">→</span><span class="sr-only"> to </span> <b>${esc(l.to)}</b></span></li>`;
 const heardCard = () => {
@@ -139,8 +139,8 @@ function draw() {
     ${bell()}${nextCard()}${reqs.map(card).join('')}${booked().map(autoCard).join('')}
     <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
       ${heard ? '' : `<button class="btn ${reqs.length || next || bell() ? 'btn-dark' : 'btn-red'}" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>`}${heardCard()}</form>
-    ${days.length ? `<p class="hint">Or tap a time when it’s booked. Tap again to open it.</p>${days.map(day).join('')}` : '<div class="card"><p><strong>No times are on the site right now.</strong> Families see “Ask for this week’s times”. Put up your week below.</p></div>'}
-    <div class="stack"><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a><button type="button" class="btn btn-ghost-dark" data-go="settings">Settings</button></div>
+    ${days.length ? `<p class="hint">Or tap a time when it’s booked. Tap the pencil to change a day.</p>${days.map(day).join('')}` : '<div class="card"><p><strong>No times are on the site right now.</strong> Families see “Ask for this week’s times”. Put up your week below.</p></div>'}
+    <div class="stack"><button type="button" class="btn btn-ghost-dark" data-day="new">Add a day</button><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a><button type="button" class="btn btn-ghost-dark" data-go="settings">Settings</button></div>
     ${week.changes.length ? `<details class="card fold-card"><summary><strong>What changed</strong></summary><ul class="log">${week.changes.map((c) => `<li><div>${esc(c.what)}<small>${esc(clock(c.at))}${c.undone ? ', undone' : ''}</small></div>${c.undone ? '' : `<button class="btn btn-line" type="button" data-undo="${esc(c.id)}">Undo</button>`}</li>`).join('')}</ul></details>` : ''}
     `);
 }
@@ -167,7 +167,7 @@ function shift(id) {
   const s = week.slots.find((x) => x.people.some((p) => p.id === id)), p = s.people.find((x) => x.id === id), open = week.slots.filter((x) => !x.closed && x.spots > 0 && x.id !== s.id);
   sheet(`<p class="muted">${esc(at(s))}</p><h2>Move ${esc(p.keeper)} to</h2>${open.length ? `<div class="stack">${open.map((x) => `<button type="button" class="btn btn-ghost-dark" data-to="${esc(x.id)}">${esc(at(x))}, ${esc(x.what)}</button>`).join('')}</div>` : '<p>Nothing else is open right now.</p>'}`, { ...s, mover: id });
 }
-const redraw = () => (view === 'settings' ? drawSettings() : view === 'week' ? drawWeek() : view === 'email' ? drawEmail() : draw());
+const redraw = () => (view === 'day' ? drawDay() : view === 'settings' ? drawSettings() : view === 'week' ? drawWeek() : view === 'email' ? drawEmail() : draw());
 const keepPlace = (work) => { const y = window.scrollY; work(); window.scrollTo(0, y); };
 
 // ---------- Sending a change ----------
@@ -186,7 +186,8 @@ async function send(ops, { from } = {}) {
 }
 async function trouble(e) {
   if (e.status === 401) { signin(); return; }
-  if (e.code === 'stale' || e.code === 'late') { heard = null; picks = []; await refresh(); }
+  if (e.code === 'stale' || e.code === 'late') { heard = null; picks = []; if (view === 'day' && edit.date !== 'new') edit = null; // shows the day as it is now
+    await refresh(); }
   toast(e.code === 'offline' ? GONE : e.message, { bad: true });
 }
 const of = (id) => week.slots.find((s) => s.id === id);
@@ -258,6 +259,90 @@ function sheet(html, s) {
   d.showModal();
 }
 
+// ---------- One day, from the pencil: change anything on it, then Save once ----------
+let edit = null, editing = null; // what's on the screen, and which day
+const NAMES = { all: 'All levels', yellow: 'Yellow, gr. 3 to 5', red: 'Red, gr. 6 to 8', black: 'Black, gr. 9 to 12' };
+const spotsOf = (s) => (s.spots === 0 ? (s.waitlist ? '0w' : '0') : s.counted ? String(s.spots) : 'open');
+const nextHour = (rows) => { const last = rows.map((x) => x.time).filter(Boolean).sort().at(-1); return last ? `${String(Math.min(21, +last.slice(0, 2) + 1)).padStart(2, '0')}${last.slice(2)}` : '16:00'; };
+const newRow = (rows) => ({ time: nextHour(rows), group: rows.at(-1)?.group.split('|')[0] || 'all', spots: 'open', place: rows.at(-1)?.place || '' });
+function openDay(date) {
+  editing = date;
+  const list = date === 'new' ? [] : week.slots.filter((s) => s.date === date);
+  if (date !== 'new' && !list.length) { edit = null; return false; }
+  const rows = list.map((s) => ({ id: s.id, time: hhmm(s.at), group: s.label ? `${s.level}|${s.label}` : s.level, spots: spotsOf(s), place: s.place || '', off: s.closed }));
+  edit = { date, on: '', title: list[0]?.day || 'Add a day', rows: rows.length ? rows : [newRow([])] };
+  return true;
+}
+const choose = (list, now) => list.map(([v, t]) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`).join('');
+// Her usual places to pick from, or a new one to type. The same picker sets one time, or every time on the day
+const OTHER = 'other-place', MIXED = 'mixed-places';
+const placePick = (now, i, typing) => (typing ? `<input maxlength="80" autocomplete="off" autocapitalize="words" value="${esc(now)}" placeholder="Type the place" data-f="place" data-i="${i}">`
+  : `<select data-where="${i}">${choose([...(now === MIXED ? [[MIXED, 'Different places']] : []), ['', 'No place yet'], ...[...new Set([...week.places, ...edit.rows.map((r) => r.place), 'Troy Park', 'Covenant Park', 'Sports World'])].filter(Boolean).map((p) => [p, p]), [OTHER, 'Another place…']], now)}</select>`);
+const dayPlace = () => { const all = [...new Set(edit.rows.filter((r) => !r.off).map((r) => r.place))]; return all.length > 1 ? MIXED : all[0] || ''; };
+const editRow = (r, i) => {
+  const s = r.id && of(r.id), kept = s?.label ? [[`${s.level}|${s.label}`, s.label]] : [], inn = s ? s.people.filter((p) => p.status !== 'waiting').map((p) => p.keeper) : [];
+  if (r.off) return `<li class="ed is-gone"><span><strong>${esc(s.time)}</strong> ${s.closed ? 'is off the site' : 'will come off'}</span><button type="button" class="btn btn-line" data-back="${i}">Put it back</button>${inn.length && !s.closed ? `<p class="ed-who">${esc(inn.join(', '))} ${inn.length === 1 ? 'is' : 'are'} in this one. You can text the family after you save.</p>` : ''}</li>`;
+  const most = Math.max(10, +r.spots || 0);
+  return `<li class="ed"><label class="ed-time"><span>Time</span><input type="time" required value="${esc(r.time)}" data-f="time" data-i="${i}"></label>
+    <label><span>Spots</span><select data-f="spots" data-i="${i}">${choose([['open', 'Open'], ...Array.from({ length: most }, (_, n) => [String(n + 1), `${n + 1} left`]), ['0', 'Booked'], ['0w', 'Booked, waitlist']], r.spots)}</select></label>
+    <label class="ed-group"><span>Group</span><select data-f="group" data-i="${i}">${choose([...kept, ...Object.entries(NAMES)], r.group)}</select></label>
+    <label class="ed-place"><span>Place</span>${placePick(r.place, i, r.typing)}</label>
+    <button type="button" class="ed-off" data-drop="${i}" aria-label="${esc(`Take off ${s ? s.time : 'this time'}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/></svg></button>
+    ${inn.length ? `<p class="ed-who">In: ${esc(inn.join(', '))}</p>` : ''}</li>`;
+};
+function drawDay() {
+  if (!edit && !openDay(editing)) { view = 'list'; draw(); return; }
+  show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>${esc(edit.title)}</h1>
+    <form class="stack" data-dayform>${edit.date === 'new' ? `<div class="card"><div class="field"><label for="d-date">Which day?</label><input id="d-date" type="date" required min="${esc(week.today)}" value="${esc(edit.on)}"></div></div>` : ''}
+      ${edit.rows.filter((r) => !r.off).length > 1 ? `<div class="card ed-all"><label><span>Place for the whole day</span>${placePick(edit.typing ? edit.all || '' : dayPlace(), 'all', edit.typing)}</label></div>` : ''}
+      <section class="card"><ul class="eds">${edit.rows.map(editRow).join('')}</ul><button type="button" class="btn btn-ghost-dark" data-another>+ Add a time</button></section>
+      <button type="submit" class="btn btn-red">Save</button></form>`);
+}
+function dayOps() {
+  const off = [], ch = [], add = [], date = edit.date === 'new' ? edit.on : edit.date;
+  for (const r of edit.rows) {
+    const [level, label = ''] = r.group.split('|'), place = r.place.trim();
+    if (!r.id) { add.push({ do: 'add', date, time: r.time, level, place, spots: r.spots === 'open' ? 5 : parseInt(r.spots, 10), counted: r.spots !== 'open', waitlist: r.spots === '0w' }); continue; }
+    const s = of(r.id);
+    if (r.off) { if (!s.closed) off.push({ do: 'off', slot: s.id, rev: s.rev }); continue; }
+    if (s.closed) ch.push({ do: 'on', slot: s.id, rev: s.rev });
+    if (r.spots !== spotsOf(s)) {
+      const n = parseInt(r.spots, 10);
+      ch.push(n === 0 ? set(s, 0, s.counted, r.spots === '0w') : set(s, r.spots === 'open' ? Math.max(5, s.was || 0, s.spots) : n, r.spots !== 'open', s.spots === 0 ? false : undefined));
+    }
+    const e = { ...(r.time !== hhmm(s.at) ? { date: s.date, time: r.time } : {}), ...(place !== (s.place || '') ? { place } : {}), ...(level !== s.level || label !== (s.label || '') ? { level, label } : {}) };
+    if (Object.keys(e).length) ch.push({ do: 'edit', slot: s.id, rev: s.rev, ...e });
+  }
+  return [...off, ...ch, ...add];
+}
+function wherever(i, v) {
+  if (v === MIXED) return;
+  const typing = v === OTHER, to = i === 'all' ? edit : edit.rows[+i];
+  to.typing = typing;
+  if (i !== 'all') to.place = typing ? '' : v;
+  else { edit.all = ''; if (!typing) edit.rows.forEach((r) => { if (!r.off) { r.place = v; r.typing = false; } }); }
+  keepPlace(drawDay);
+  if (typing) $(`input[data-f="place"][data-i="${i}"]`)?.focus({ preventScroll: true });
+}
+// While she types one place for the whole day, every time shows it. Redrawing here would close her keyboard
+function everyPlace(v) {
+  edit.all = v;
+  edit.rows.forEach((r, i) => {
+    if (r.off) return;
+    r.place = v;
+    const box = $(`[data-where="${i}"], input[data-f="place"][data-i="${i}"]`);
+    if (box.tagName === 'SELECT') { let o = $('option[data-new]', box); if (!o) { o = document.createElement('option'); o.dataset.new = ''; box.prepend(o); } o.value = v; o.textContent = v || 'No place yet'; o.selected = true; } else box.value = v;
+  });
+}
+async function saveDay(b) {
+  const live = edit.rows.filter((r) => !r.off), twice = live.find((r, i) => live.some((x, j) => j > i && x.time === r.time && x.group === r.group));
+  if (twice) { toast('Two times on this day are the same. Change one of them.', { bad: true }); return; }
+  const ops = dayOps(), date = edit.date === 'new' ? edit.on : edit.date;
+  if (ops.length && !await press(b, () => send(ops), 'Saving…')) return;
+  view = 'list'; edit = null; draw();
+  if (next) window.scrollTo(0, 0); else $(`[data-day="${date}"]`)?.closest('.day').scrollIntoView({ block: 'center' });
+}
+
 // ---------- A new week ----------
 function drawWeek() {
   const p = plan;
@@ -322,6 +407,10 @@ document.addEventListener('click', async (e) => {
   else if (d.addthem !== undefined) { const f = found, t = pasted; found = null; pasted = ''; if (!await setting(b, { action: 'players', text: t }, 'Added to your list.')) { found = f; pasted = t; keepPlace(redraw); } }
   else if (d.strike) { if (b.dataset.sure) await setting(b, { action: 'player', id: d.strike, remove: true }, 'Removed.'); else { b.dataset.sure = '1'; b.textContent = 'Sure?'; } }
   else if (d.nextdone !== undefined) { next = null; keepPlace(draw); }
+  else if (d.day) { edit = null; editing = d.day; view = 'day'; drawDay(); window.scrollTo(0, 0); }
+  else if (d.drop) { const r = edit.rows[+d.drop]; if (r.id) r.off = true; else edit.rows.splice(+d.drop, 1); keepPlace(drawDay); }
+  else if (d.back) { edit.rows[+d.back].off = false; keepPlace(drawDay); }
+  else if (d.another !== undefined) { edit.rows.push(newRow(edit.rows)); keepPlace(drawDay); $$('.ed [data-f=time]').at(-1).focus({ preventScroll: true }); }
   else if (d.tap) await tap(d.tap, b);
   else if (d.more) more(d.more);
   else if (d.undo) { b.disabled = true; try { const r = await api('coach', { action: 'undo', id: d.undo }); week = r.week; next = null; keepPlace(redraw); toast('Undone. The site is back to how it was.'); } catch (x) { b.disabled = false; await trouble(x); } }
@@ -351,10 +440,11 @@ async function ask(btn) {
     if (heard.now) { const { ops } = heard; said = ''; heard = null; picks = []; await send(ops.map(({ line, ...o }) => o)); return; } // “approve” is the answer
     keepPlace(draw); $('[data-heard]')?.scrollIntoView({ block: 'nearest' }); } catch (x) { await trouble(x); }
 }
-main.addEventListener('change', (e) => { const id = e.target.dataset?.group; if (id) setting({ textContent: '' }, { action: 'player', id, level: e.target.value }, 'Group changed.'); });
+main.addEventListener('change', (e) => { if (e.target.dataset?.where !== undefined) { wherever(e.target.dataset.where, e.target.value); return; } const id = e.target.dataset?.group; if (id) setting({ textContent: '' }, { action: 'player', id, level: e.target.value }, 'Group changed.'); });
 main.addEventListener('submit', async (e) => {
   if (!week || week.booking) return;
   const f = e.target, b = $('[type=submit]', f);
+  if (f.dataset.dayform !== undefined) { e.preventDefault(); await saveDay(b); return; }
   if (f.dataset.players !== undefined) {
     e.preventDefault(); pasted = $('#players').value;
     if (!pasted.trim()) { $('#players').focus(); return; }
@@ -369,7 +459,7 @@ main.addEventListener('submit', async (e) => {
   }
 });
 main.addEventListener('keydown', (e) => { if (e.target.id === 'tell' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
-main.addEventListener('input', (e) => { if (e.target.id === 'tell') said = e.target.value; if (e.target.id === 'week') store.set(TYPED, e.target.value); });
+main.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f && edit) { if (e.target.dataset.i === 'all') everyPlace(e.target.value); else edit.rows[+e.target.dataset.i][f] = e.target.value; } if (e.target.id === 'd-date') edit.on = e.target.value; if (e.target.id === 'tell') said = e.target.value; if (e.target.id === 'week') store.set(TYPED, e.target.value); });
 
 // ---------- Staying right ----------
 async function refresh() {

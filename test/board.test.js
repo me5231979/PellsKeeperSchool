@@ -209,3 +209,20 @@ test('the doors: no phone, no changes, and the booking half stays shut', async (
   assert.equal((await mine(boss.cookie)).status, 401);
   assert.equal(state({ spots: 3, counted: true }), '3 spots left');
 });
+
+test('one day changed in one Save: its own place for each time, one off, one new, and Undo takes it all back', async () => {
+  await reset();
+  const mine = async () => (await board()).slots.filter((s) => s.date === '2027-01-09');
+  const [a, b, c] = await mine();
+  const said = await apply([
+    { do: 'off', slot: c.id, rev: c.rev },
+    { do: 'set', slot: a.id, rev: a.rev, spots: 2, counted: true },
+    { do: 'edit', slot: a.id, rev: a.rev, date: a.date, time: '08:30', level: 'red', label: '' },
+    { do: 'edit', slot: b.id, rev: b.rev, place: 'Covenant Park' },
+    { do: 'add', date: a.date, time: '14:00', level: 'yellow', place: 'Sports World', spots: 5, counted: false, waitlist: false },
+  ], id());
+  const day = (await publicWeek()).days.find((d) => d.date === '2027-01-09');
+  assert.deepEqual(day.sessions.map((s) => [s.time, s.level, s.location, s.spots]), [['8:30am', 'red', 'Troy Park', 2], ['10am', 'black', 'Covenant Park', undefined], ['2pm', 'yellow', 'Sports World', undefined]]);
+  await undo(said.id);
+  assert.deepEqual((await mine()).map((s) => [s.time, s.place, s.state]), [['9am', 'Troy Park', 'Open'], ['10am', 'Troy Park', 'Open'], ['11am', 'Troy Park', 'Open']]);
+});
