@@ -581,7 +581,28 @@ function letter(first) {
     const places = [...new Set(d.map((s) => s.place || 'place to come'))];
     return ['', `${d[0].day}${places.length === 1 ? `, ${places[0]}` : ''}`, ...d.map((s) => `${s.time} ${GRADES[s.what] || s.what}: ${s.state}${places.length > 1 ? `, ${s.place || 'place to come'}` : ''}${s.price ? `, ${s.price}` : ''}`)];
   });
-  return { subject, body: ['Hi keepers and families,', '', `Here are ${first === nowWeek() ? 'this week’s times' : `the times for ${weekSpan(first)}`}:`, ...lines, '', 'See what’s still open and ask for a spot:', `${week.site}/#private`, '', 'Laurie'].join('\n') };
+  return { subject, body: ['Hi keepers and families,', '', `Here are ${first === nowWeek() ? 'this week’s times' : `the times for ${weekSpan(first)}`}. ${TAP}`, ...lines, '', 'Or see the whole schedule:', `${week.site}/#private`].join('\n') }; // no name at the end: her mail adds her signature
+}
+// Each day's heading opens that day on the parents' page. The link holds a date and nothing else
+const TAP = 'Tap a day to see what’s open now and ask for a spot.';
+const dayLink = (iso) => `${week.site}/#${new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' }).toLowerCase()}-${+iso.slice(8)}`;
+const headOf = (line) => week.slots.find((s) => !s.closed && (line === s.day || line.startsWith(`${s.day},`)));
+const richMail = (text) => `<div style="font-family:Helvetica,Arial,sans-serif;font-size:14px">${text.split(/\r?\n/).map((line) => {
+  const s = headOf(line);
+  if (s) return `<div><a href="${esc(dayLink(s.date))}"><b>${esc(s.day)}</b></a>${esc(line.slice(s.day.length))}</div>`;
+  return line.trim() ? `<div>${esc(line).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}">${u}</a>`)}</div>` : '<div><br></div>';
+}).join('')}</div>`;
+const plainMail = (text) => text.split(/\r?\n/).flatMap((line) => { const s = headOf(line); return s ? [line, dayLink(s.date)] : [line]; }).join('\n');
+// What's in the box now, as plain lines, so anything she types goes along
+const mailText = () => $('#m-body').innerText.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+async function copyMail(text) {
+  const html = richMail(text), plain = plainMail(text);
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]); return true; } catch { /* an older browser: copy it off the page instead */ }
+  const box = Object.assign(document.createElement('div'), { innerHTML: html }); box.style.cssText = 'position:fixed;left:-9999px;background:#fff;color:#000'; document.body.append(box);
+  const range = document.createRange(), sel = window.getSelection(); range.selectNodeContents(box); sel.removeAllRanges(); sel.addRange(range);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* it says so */ }
+  sel.removeAllRanges(); box.remove();
+  return ok || copy(plain);
 }
 function drawEmail() {
   const weeks = [...new Set(week.slots.filter((s) => !s.closed).map((s) => weekOf(s.date)))];
@@ -590,8 +611,9 @@ function drawEmail() {
   const l = letter(emailWeek);
   show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Email families</h1>
     ${weeks.length > 1 ? `<div class="places">${weeks.map((w) => `<button type="button" class="chip${w === emailWeek ? ' is-active' : ''}" data-week="${w}" aria-pressed="${w === emailWeek}">Week of ${md(w)}</button>`).join('')}</div>` : ''}
-    <div class="card"><div class="field"><label for="m-sub">Subject</label><input id="m-sub" maxlength="150" value="${esc(l.subject)}"></div><div class="field"><label for="m-body">Message</label><textarea id="m-body" class="letter" maxlength="6000">${esc(l.body)}</textarea></div>
-      <button type="button" class="btn btn-red" data-mail>Open it in my email</button><button type="button" class="btn btn-ghost-dark" data-copymail>Copy the message</button></div>
+    <div class="card"><div class="field"><label for="m-sub">Subject</label><input id="m-sub" maxlength="150" value="${esc(l.subject)}"></div><div class="field"><span class="label" id="m-label">Message</span><div id="m-body" class="letter" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="m-label">${richMail(l.body)}</div></div>
+      <p class="muted">Each day is a link that opens that day on the site.</p><p class="say" data-mailsay role="status" hidden></p><button type="button" class="btn btn-red" data-copymail>1. Copy the email</button><button type="button" class="btn btn-ghost-dark" data-mail="new">2. Open a new email and paste</button></div>
+    <div class="card"><p>Don’t want to paste? This one opens already written. The links show as web addresses.</p><button type="button" class="btn btn-line" data-mail="full">Open it already written</button></div>
     <div class="card card-gold"><p><strong>Put families in Bcc,</strong> so nobody sees anyone else’s address. This page never sees the addresses and sends nothing itself. You press Send.</p></div>`);
   window.scrollTo(0, 0);
 }
@@ -653,8 +675,8 @@ document.addEventListener('click', async (e) => {
     const keep = plan;
     if (await press(b, () => send(ops), 'Posting…')) { store.set(TYPED, ''); view = 'list'; draw(); window.scrollTo(0, 0); } else if (week && view === 'paste') { plan = keep; }
   } else if (d.week) { emailWeek = d.week; drawEmail(); }
-  else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}&body=${encodeURIComponent($('#m-body').value.replace(/\r?\n/g, '\r\n'))}`;
-  else if (d.copymail !== undefined) toast(await copy($('#m-body').value) ? 'Copied. Paste it into a new email.' : 'That didn’t copy. Press and hold the message to copy it.');
+  else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}${d.mail === 'full' ? `&body=${encodeURIComponent(plainMail(mailText()).replace(/\n/g, '\r\n'))}` : ''}`;
+  else if (d.copymail !== undefined) { const ok = await copyMail(mailText()), say = $('[data-mailsay]'); say.hidden = false; say.textContent = ok ? 'Copied. Now open a new email, click in the message, and paste.' : 'That didn’t copy. Use “Open it already written” below.'; b.textContent = ok ? '1. Copied' : '1. Copy the email'; const go = $('[data-mail=new]'); if (ok) { b.classList.replace('btn-red', 'btn-ghost-dark'); go.classList.replace('btn-ghost-dark', 'btn-red'); } }
   else if (d.invite !== undefined) { try { const r = await press(b, () => api('coach', { action: 'invite' })); week = r.week; keepPlace(redraw); const f = $$('.fold-card').at(-1); f.open = true; $('[data-link]').hidden = false; $('[data-url]').textContent = r.link; } catch (x) { await trouble(x); } }
   else if (d.share !== undefined) { const link = $('[data-url]').textContent; if (navigator.share) navigator.share({ url: link }).catch(() => {}); else toast(await copy(link) ? 'Copied.' : 'Press and hold the link to copy it.'); }
   else if (d.copylink !== undefined) toast(await copy($('[data-url]').textContent) ? 'Copied.' : 'Press and hold the link to copy it.');

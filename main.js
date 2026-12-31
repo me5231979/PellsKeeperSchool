@@ -125,7 +125,7 @@
       pt.weekOf = span(start, end);
     }
     ptGrid.innerHTML = pt.days.map((d, di) => (isOver(d) || (pt.live && weekOf(d) !== shown) ? '' : `
-      <article class="pt-day" data-pt-day>
+      <article class="pt-day" data-pt-day="${dateOf(d) ? localISO(dateOf(d)) : ''}">
         <header>
           <h3>${esc(d.day)}${dateOf(d) ? ` <span class="pt-date">${md(dateOf(d))}</span>` : ''}</h3>
 ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place. Check each time.' : placeHTML(d.location)}</span></p>` : ''}
@@ -299,7 +299,21 @@ ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place.
     let touched = Date.now();
     ['pointerdown', 'scroll', 'keydown'].forEach((e) => window.addEventListener(e, () => { touched = Date.now(); }, { passive: true }));
     setInterval(() => { if (!document.hidden && pt.live && !busy() && Date.now() - touched < 600000) load(true); }, 4000);
+    // A day in Laurie's email, like /#jan-4, opens that day. One that's gone opens the list and says so
+    const toDay = () => {
+      const m = window.location.hash.match(/^#([a-z]{3})-(\d{1,2})$/i), gone = $('[data-pt-gone]');
+      if (!m || !pt.live) return false;
+      const d = pt.days.find((x) => { const t = dateOf(x); return t && !isOver(x) && mon(t).toLowerCase() === m[1].toLowerCase() && t.getDate() === +m[2]; });
+      gone.hidden = !!d;
+      if (!d) { gone.textContent = 'That day isn’t on the schedule anymore. Here’s what is.'; draw(); gone.scrollIntoView({ behavior: 'instant', block: 'center' }); return true; }
+      shown = weekOf(d); draw();
+      const el = $(`[data-pt-day="${localISO(dateOf(d))}"]`, ptGrid);
+      el.classList.add('is-picked'); el.scrollIntoView({ behavior: 'instant' });
+      return true;
+    };
+    window.addEventListener('hashchange', toDay);
     load().then(() => {
+      if (toDay()) return;
       // A button in the Sunday email lands here with the session it was for
       const want = new URLSearchParams(window.location.search).get('hold');
       if (!want) return;

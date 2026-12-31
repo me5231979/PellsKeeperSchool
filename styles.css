@@ -210,6 +210,8 @@ figure { margin: 0; }
 .pt-grid { display: grid; gap: 12px; }
 .pt-day { display: grid; grid-template-columns: 200px 1fr; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; transition: opacity .2s; }
 .pt-day.is-dim { opacity: .5; }
+.pt-day { scroll-margin-top: 88px; }
+.pt-day.is-picked { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
 .pt-day header { padding: 18px 20px; border-right: 1px solid var(--line); background: #fff; }
 .pt-day h3 { font-size: 1.75rem; text-transform: uppercase; }
 .pt-date { display: block; margin-top: 2px; font: 700 1rem/1 var(--font-display); letter-spacing: .04em; color: var(--red); }
