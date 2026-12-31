@@ -47,8 +47,10 @@
     flash(b, (await copyText(b.dataset.copy)) ? 'Copied' : 'Press Ctrl+C');
   }));
 
-  // ---------- Private training schedule (data in private-sessions.js) ----------
-  const pt = window.PRIVATE_SESSIONS;
+  // ---------- Private training schedule ----------
+  // The live list comes from /api/week, the same one the Sunday email is written from.
+  // Until booking is switched on, or if it can't be reached, the schedule in private-sessions.js shows instead.
+  let pt = window.PRIVATE_SESSIONS;
   const ptGrid = $('[data-pt-grid]');
   // Training groups (see the Training groups panel). Old school-level names still work.
   const LEVELS = { yellow: 'Yellow · Learning · Gr. 3–5', red: 'Red · Growing · Gr. 6–8', black: 'Black · Perfecting · Gr. 9–12', all: 'All levels' };
@@ -58,21 +60,19 @@
   if (pt && ptGrid) {
     // Dates: each day gets its date from weekStart (the Monday), e.g. "Monday" + "11/23"
     const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-    const start = pt.weekStart ? new Date(`${pt.weekStart}T12:00:00`) : null;
-    const dateOf = (dayName) => {
-      const i = DAYS.indexOf(String(dayName).toLowerCase());
+    const dateOf = (day) => {
+      if (day.date) return new Date(`${day.date}T12:00:00`);
+      const start = pt.weekStart ? new Date(`${pt.weekStart}T12:00:00`) : null;
+      const i = DAYS.indexOf(String(day.day).toLowerCase());
       if (!start || i < 0) return null;
       const d = new Date(start); d.setDate(d.getDate() + i); return d;
     };
     const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
     // Days that have passed (Eastern time) come off the schedule. Without a weekStart nothing is hidden.
     const schoolToday = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-    const isOver = (d) => { const x = dateOf(d.day); return !!x && localISO(x) < schoolToday; };
-    if (!pt.weekOf && start) {
-      const end = new Date(start); end.setDate(end.getDate() + 6);
-      const mon = (d) => d.toLocaleDateString('en-US', { month: 'short' });
-      pt.weekOf = `${mon(start)} ${start.getDate()} – ${mon(end) === mon(start) ? '' : mon(end) + ' '}${end.getDate()}`;
-    }
+    const isOver = (d) => { const x = dateOf(d); return !!x && localISO(x) < schoolToday; };
+    const mon = (d) => d.toLocaleDateString('en-US', { month: 'short' });
+    const span = (a, b) => (localISO(a) === localISO(b) ? `${mon(a)} ${a.getDate()}` : `${mon(a)} ${a.getDate()} – ${mon(b) === mon(a) ? '' : mon(b) + ' '}${b.getDate()}`);
     const statusOf = (s) => {
       if (s.booked) return { cls: 'pill-booked', text: 'Booked' };
       if (s.spots === 1) return { cls: 'pill-few', text: '1 spot left' };
@@ -88,8 +88,9 @@
       const name = s.label || LEVELS[key];
       const meta = [s.label && key !== 'all' ? LEVELS[key] : '', s.price || ''].filter(Boolean).join(' · ');
       let action = '';
-      if (s.booked && s.waitlist) action = `<button class="btn btn-line" type="button" data-req="${di}:${si}:w">Waitlist<span class="sr-only"> for ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
-      else if (!s.booked) action = `<button class="btn btn-line btn-line-red" type="button" data-req="${di}:${si}">Request<span class="sr-only"> ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
+      if (s.late) action = s.booked ? '' : '<a class="btn btn-line" href="sms:+19083387026">Text Laurie</a>'; // too close to book online
+      else if (s.booked && s.waitlist) action = `<button class="btn btn-line" type="button" data-req="${di}:${si}:w">Waitlist<span class="sr-only"> for ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
+      else if (!s.booked) action = `<button class="btn btn-line btn-line-red" type="button" data-req="${di}:${si}">${pt.booking ? 'Book' : 'Request'}<span class="sr-only"> ${esc(d.day)} ${esc(s.time)} ${esc(name)}</span></button>`;
       return `<li class="pt-session${s.booked ? ' is-booked' : ''}${s.about ? ' is-special' : ''}" data-level="${key}">
         <p class="pt-time">${esc(s.time)}</p>
         <div class="pt-info">
@@ -101,10 +102,17 @@
         <div class="pt-action">${action}</div>
       </li>`;
     };
+    let level = 'all';
+    const draw = () => {
+    if (!pt.live && !pt.weekOf && pt.weekStart) {
+      const start = dateOf({ day: 'monday' });
+      const end = new Date(start); end.setDate(end.getDate() + 6);
+      pt.weekOf = span(start, end);
+    }
     ptGrid.innerHTML = pt.days.map((d, di) => (isOver(d) ? '' : `
       <article class="pt-day" data-pt-day>
         <header>
-          <h3>${esc(d.day)}${dateOf(d.day) ? ` <span class="pt-date">${md(dateOf(d.day))}</span>` : ''}</h3>
+          <h3>${esc(d.day)}${dateOf(d) ? ` <span class="pt-date">${md(dateOf(d))}</span>` : ''}</h3>
 ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg><span>${placeHTML(d.location)}</span></p>` : ''}
         </header>
         <div class="pt-body">
@@ -114,15 +122,23 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
         </div>
       </article>`)).join('');
     const weekEl = $('[data-pt-week]');
-    if (pt.days.every(isOver)) {
-      // The posted week is over: ask for this week's times instead of offering old ones
-      $$('[data-pt-posted]').forEach((el) => { el.hidden = true; });
-      $('[data-pt-ask]').hidden = false;
-    }
-    if (pt.weekOf) weekEl.textContent = `Week of ${pt.weekOf}`; else weekEl.hidden = true;
+    // The posted week is over: ask for this week's times instead of offering old ones
+    const over = pt.days.every(isOver);
+    $$('[data-pt-posted]').forEach((el) => { el.hidden = over; });
+    $('[data-pt-ask]').hidden = !over;
+    $('[data-pt-loading]').hidden = true;
+    $('[data-pt-full]').hidden = !pt.full;
+    if (pt.live && !over) weekEl.textContent = span(dateOf(pt.days[0]), dateOf(pt.days[pt.days.length - 1]));
+    else if (pt.weekOf) weekEl.textContent = `Week of ${pt.weekOf}`;
+    weekEl.hidden = !weekEl.textContent;
+    if (pt.live && !pt.booking) $('[data-pt-how]').textContent = pt.ask ? 'This list is live. Ask for a time and it’s held for you while Laurie answers.' : 'Laurie keeps this list up to date herself. Send a request and she’ll confirm by email or text before it’s booked.';
+    if (pt.booking) $('[data-pt-how]').textContent = 'This list is live. Book a time and it’s held for you right away. Laurie confirms with the location and a calendar hold.' + (pt.line ? ` Rather text? Send a day and time, like “Tuesday 5pm”, to ${pt.line}. Message and data rates may apply. Reply STOP to end.` : '');
+    applyLevel(level);
+    };
 
     const levelChips = $$('[data-level]', $('#private .filters'));
     const applyLevel = (lvl) => {
+      level = lvl;
       levelChips.forEach((c) => { const on = c.dataset.level === lvl; c.classList.toggle('is-active', on); c.setAttribute('aria-pressed', String(on)); });
       $$('[data-pt-day]', ptGrid).forEach((day) => {
         let shown = 0;
@@ -171,7 +187,7 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
     const message = () => {
       const f = form.elements;
       const val = (k) => f[k].value.trim();
-      const dd = dateOf(current.d.day);
+      const dd = dateOf(current.d);
       const what = `${current.d.day}${dd ? ` ${md(dd)}` : ''} ${current.s.time} – ${current.name}`;
       const body = [
         `Hi Laurie, I'd like to ${current.waitlist ? 'join the waitlist for' : 'book'} ${what}${pt.weekOf ? ` (week of ${pt.weekOf})` : ''}.`,
@@ -192,10 +208,11 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       const [di, si, w] = btn.dataset.req.split(':');
       const d = pt.days[+di];
       const s = d.sessions[+si];
+      if (pt.booking || (pt.ask && s.id)) { window.PellsHold.open({ ask: !pt.booking, id: s.id, title: `${d.day} ${md(dateOf(d))} · ${s.time}`, sub: `${s.label || LEVELS[lvl(s)]} · ${s.location || d.location}`, waitlist: w === 'w' }, btn); return; }
       current = { d, s, waitlist: w === 'w', name: s.label || LEVELS[lvl(s)] };
       opener = btn;
       $('[data-book-kind]').textContent = current.waitlist ? 'Join the waitlist' : 'Request a session';
-      $('[data-book-title]').textContent = `${d.day}${dateOf(d.day) ? ` ${md(dateOf(d.day))}` : ''} · ${s.time}`;
+      $('[data-book-title]').textContent = `${d.day}${dateOf(d) ? ` ${md(dateOf(d))}` : ''} · ${s.time}`;
       $('[data-book-sub]').textContent = `${current.name} · ${s.location || d.location}`;
       Object.keys(required).forEach((id) => { $('#' + id + '-err').hidden = true; $('#' + id).removeAttribute('aria-invalid'); });
       status.textContent = '';
@@ -231,6 +248,30 @@ ${d.location ? `<p class="pt-loc"><svg width="14" height="14" viewBox="0 0 24 24
       if (how === 'gmail') window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(pt.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank', 'noopener');
       status.textContent = 'Opening your app with the request filled in.';
     }));
+
+    const load = async () => {
+      try {
+        const r = await fetch('/api/week', { signal: AbortSignal.timeout(6000) });
+        const week = r.ok && await r.json();
+        if (week && week.live) pt = { ...pt, ...week, weekOf: '' };
+      } catch { /* keep what we have */ }
+      draw();
+      if (pt.ask) window.PellsHold.mine($('[data-pt-mine]'));
+    };
+    // Someone took or gave back a spot: bring the list up to date
+    document.addEventListener('pells:changed', load);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && pt.live && !document.querySelector('dialog[open]')) load(); });
+    load().then(() => {
+      // A button in the Sunday email lands here with the session it was for
+      const want = new URLSearchParams(window.location.search).get('hold');
+      if (!want) return;
+      window.history.replaceState(null, '', `${window.location.pathname}#private`);
+      $('#private').scrollIntoView({ behavior: 'instant' });
+      const di = pt.booking || pt.ask ? pt.days.findIndex((d) => d.sessions.some((s) => s.id === want)) : -1;
+      const btn = di >= 0 && $(`[data-req^="${di}:${pt.days[di].sessions.findIndex((s) => s.id === want)}"]`, ptGrid);
+      if (btn) openSheet(btn);
+      else { const gone = $('[data-pt-gone]'); gone.hidden = false; }
+    });
   }
 
   // ---------- Camps ----------

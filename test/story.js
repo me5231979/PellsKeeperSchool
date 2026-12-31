@@ -1,0 +1,35 @@
+// Prints a whole week as texts, to read the words the way people will: node test/story.js
+import { q, at, fresh } from './setup.js';
+import { onText } from '../api/_lib/texts.js';
+import { flush } from '../api/_lib/mail.js';
+import { tick, addFamilies } from '../api/_lib/core.js';
+import { closeDb } from '../api/_lib/db.js';
+import { parent, hold } from './setup.js';
+
+const NAMES = { [process.env.COACH_PHONE]: 'LAURIE', '+14105550111': 'DANA', '+14105550122': 'SAM' };
+let n = 0, seen = 0;
+const show = async () => { for (const m of await q('select * from outbox where id > $1 order by id', [seen])) { seen = m.id; console.log(`   ${m.channel === 'text' ? `-> ${NAMES[m.to_addr] || m.to_addr}` : `   email ${m.to_addr}`}: ${m.channel === 'text' ? m.body_text.replace(/\n/g, '\n        ') : m.subject}`); } };
+const text = async (from, body) => { console.log(`\n${NAMES[from]}: ${body.replace(/\n/g, '\n        ')}`); await onText({ sid: `S${++n}`, from, body }); await flush(50); await show(); };
+await fresh(); at('2026-12-27', '16:40');
+const L = process.env.COACH_PHONE, D = '+14105550111', S = '+14105550122';
+await addFamilies('dana@example.com, sam@example.com');
+await text(L, 'Hello! Here is this week.\n\nTuesday\n4pm HS room for 3\n5pm middle school room for 1\n\nWednesday Covenant Park\n4pm elementary room for 2\n5pm open\n\nSaturday Troy Park\n9am open\n10am booked middle school waitlist');
+const code = (await q("select body_text from outbox where channel='text' order by id desc limit 1"))[0].body_text.match(/POST (\d+)/)?.[1];
+await text(L, 'Tue Troy Park');
+await text(L, `POST ${(await q("select body_text from outbox where channel='text' order by id desc limit 1"))[0].body_text.match(/POST (\d+)/)?.[1] || code}`);
+at('2026-12-27', '18:00'); await tick(); await flush(50); await show();
+at('2026-12-27', '18:12');
+const five = (await q("select id from slots where level='red' and spots=1"))[0].id;
+console.log('\nDana taps Hold a spot in the email');
+await hold(parent({ slot: five, parent: 'Dana Reed', phone: '410-555-0111', email: 'dana@example.com', texts: true })); await flush(50); await show();
+await text(L, 'Yes 11');
+await text(S, 'Wed 4pm'); await text(S, 'Leo, 6th');
+await text(L, 'NO 12 Wed is younger keepers. Try Sat 9am');
+await text(S, 'Sat 9am'); await text(L, 'yes');
+await text(L, 'MOVE Tue 5pm to 6pm'); await text(L, 'yes');
+await text(L, 'WEEK'); await text(L, 'BOOK Ava Sat 9am 410-555-0133');
+await text(L, 'OFF Sat 9am field is frozen');
+const off = (await q("select body_text from outbox where channel='text' and to_addr=$1 order by id desc limit 1", [L]))[0].body_text.match(/\b(\w+ \d{3})\b/)?.[1];
+if (off) await text(L, off);
+await text(D, 'OPEN'); await text(D, "can't make it"); await text(L, 'huh?'); await text(D, 'STOP');
+await closeDb();
