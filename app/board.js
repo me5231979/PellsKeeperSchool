@@ -109,13 +109,13 @@ const bell = () => {
 };
 
 // ---------- The list ----------
-const row = (s) => `<li class="tap${s.closed ? ' is-off' : s.spots === 0 ? ' is-booked' : ''}">
+const row = (s, many) => `<li class="tap${s.closed ? ' is-off' : s.spots === 0 ? ' is-booked' : ''}">
   <button type="button" class="tap-main" data-tap="${esc(s.id)}" aria-label="${esc(`${s.day}, ${s.time}, ${s.what}. ${s.state}. ${s.closed ? 'Tap to put it back.' : s.spots === 0 ? 'Tap to open it.' : 'Tap to mark it booked.'}`)}">
-    <span class="tap-time">${esc(s.time)}</span><span class="tap-what">${esc(s.what)}</span><span class="pill ${pillOf(s)}">${esc(s.state)}</span></button>
+    <span class="tap-time">${esc(s.time)}</span><span class="tap-what">${esc(s.what)}${many && !s.closed ? `<small>${esc(s.place || 'No place yet')}</small>` : ''}</span><span class="pill ${pillOf(s)}">${esc(s.state)}</span></button>
   <button type="button" class="tap-more" data-more="${esc(s.id)}" aria-label="${esc(`Change ${s.day}, ${s.time}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>${whoLine(s)}</li>`;
 const day = (list) => {
   const places = [...new Set(list.filter((s) => !s.closed).map((s) => s.place || 'No place yet'))];
-  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}</p><ul class="taps">${list.map(row).join('')}</ul></section>`;
+  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}</p><ul class="taps">${list.map((s) => row(s, places.length > 1)).join('')}</ul></section>`;
 };
 const changeLine = (l) => `<li><strong>${esc(l.when)}</strong>${l.about ? ` <span class="muted">${esc(l.about)}</span>` : ''}<span class="from-to"><span>${esc(l.from)}</span> <span aria-hidden="true">→</span><span class="sr-only"> to </span> <b>${esc(l.to)}</b></span></li>`;
 const heardCard = () => {
@@ -180,7 +180,7 @@ async function send(ops, { from } = {}) {
     const r = await api('coach', { action: 'do', id: newIdem(), ops });
     week = r.week; heard = null; picks = []; plan = null; afterThat(ops, old);
     if (next && view === 'list') { draw(); window.scrollTo(0, 0); } else keepPlace(redraw);
-    toast(`${r.said.what}.${ops.every((o) => o.do === 'yes') ? '' : ' It’s on the site.'}`, { undo: r.said.id });
+    toast(`${r.said.what}.${ops.every((o) => o.do === 'yes') || /off the site$/i.test(r.said.what) ? '' : ' It’s on the site.'}`, { undo: r.said.id });
     return true;
   } catch (e) { await trouble(e); return false; } finally { sending = false; from?.classList.remove('is-busy'); }
 }
@@ -296,7 +296,7 @@ function drawDay() {
     <form class="stack" data-dayform>${edit.date === 'new' ? `<div class="card"><div class="field"><label for="d-date">Which day?</label><input id="d-date" type="date" required min="${esc(week.today)}" value="${esc(edit.on)}"></div></div>` : ''}
       ${edit.rows.filter((r) => !r.off).length > 1 ? `<div class="card ed-all"><label><span>Place for the whole day</span>${placePick(edit.typing ? edit.all || '' : dayPlace(), 'all', edit.typing)}</label></div>` : ''}
       <section class="card"><ul class="eds">${edit.rows.map(editRow).join('')}</ul><button type="button" class="btn btn-ghost-dark" data-another>+ Add a time</button></section>
-      <button type="submit" class="btn btn-red">Save</button></form>`);
+      <button type="submit" class="btn btn-red day-save">Save</button></form>`);
 }
 function dayOps() {
   const off = [], ch = [], add = [], date = edit.date === 'new' ? edit.on : edit.date;

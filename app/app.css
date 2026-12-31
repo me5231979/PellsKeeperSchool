@@ -184,3 +184,5 @@ html:has(.app) { scroll-behavior: auto; }
 .ed-off { grid-column: 3; grid-row: 1; height: 50px; border: 0; background: none; color: var(--red-ink); cursor: pointer; }
 .ed-who { grid-column: 1 / -1; font-size: .9375rem; color: var(--ink); }
 .ed.is-gone { grid-template-columns: 1fr auto; align-items: center; color: var(--muted); }
+.tap-what small { display: block; margin-top: 4px; font: 500 .875rem/1.25 var(--font-body); color: var(--muted); }
+.day-save { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 5; box-shadow: 0 6px 20px rgba(14, 15, 18, .28); }
