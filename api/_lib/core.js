@@ -393,7 +393,7 @@ export async function publicWeek() {
           tag: s.level === 'all' && s.first_grade ? `${{ yellow: 'Yellow', red: 'Red', black: 'Black' }[groupOf(s.first_grade)]} so far` : undefined,
           location: s.place || (main ? 'Location to come' : undefined),
           ...(!left ? { booked: true } : { spots: left }), open: (!on && left > 0 && !s.counted && !s.inn) || undefined, asked: asked || undefined,
-          waitlist: ((!left && on) || ((!left || asked) && takesWait(s, s.active))) || undefined, late: (on && +s.starts_at - CUTOFF <= +now) || undefined,
+          waitlist: ((!left && on) || ((!left || asked) && takesWait(s, s.active))) || undefined, late: (on && +s.starts_at - CUTOFF <= +now) || undefined, soon: (!on && +s.starts_at - +now < 24 * HOUR) || undefined,
         };
       }),
     };

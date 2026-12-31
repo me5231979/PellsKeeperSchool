@@ -78,6 +78,8 @@ window.PellsHold = (() => {
     $('[data-h-title]').textContent = now.title;
     $('[data-h-sub]').textContent = now.sub;
     dlg.querySelectorAll('[data-h-full]').forEach((el) => { el.hidden = !!now.ask; });
+    $('[data-h-cancel]').hidden = !now.ask;
+    $('[data-h-cancel]').textContent = now.soon ? 'This session is less than 24 hours away. Once Laurie approves it, text her to cancel.' : 'Cancel on the site up to 24 hours before. After that, text Laurie.';
     if (now.ask && !form.elements.kind.value && old.kind) form.elements.kind.value = old.kind;
     fit();
     $('[data-h-see]').hidden = true;

@@ -34,7 +34,8 @@ const draw = (b) => {
       ${b.google && !b.over ? `<div class="row"><a class="btn btn-red" href="${esc(b.ics)}">iPhone calendar</a><a class="btn btn-ghost-dark" href="${esc(b.google)}" target="_blank" rel="noopener">Google Calendar</a></div>` : ''}
       ${b.status === 'offered' && !b.over ? `<div class="row"><button class="btn btn-red" data-do="take">${b.check ? 'Keep the spot' : 'Take the spot'}</button><button class="btn btn-ghost-dark" data-do="cancel">${b.check ? 'Let it go' : 'Pass'}</button></div>` : ''}
       <p class="say say-bad" role="alert" data-err hidden></p></div>
-    ${live && b.status !== 'offered' ? `<div class="card" data-ask><p>${b.status === 'waiting' ? 'Don’t need it anymore?' : 'Can’t make it? Give the spot back so another keeper can have it.'}</p><button class="btn btn-ghost-dark" data-sure>${b.status === 'waiting' ? 'Leave the waitlist' : 'Cancel this booking'}</button></div>
+    ${live && b.fixed ? `<div class="card"><p>It’s less than 24 hours away. To cancel, text Laurie.</p><a class="btn btn-ghost-dark" href="sms:+19083387026">Text (908) 338-7026</a></div>` : ''}
+    ${live && !b.fixed && b.status !== 'offered' ? `<div class="card" data-ask><p>${b.status === 'waiting' ? 'Don’t need it anymore?' : `Can’t make it? Give the spot back so another keeper can have it.${b.ask ? ' You can cancel here up to 24 hours before.' : ''}`}</p><button class="btn btn-ghost-dark" data-sure>${b.status === 'waiting' ? 'Leave the waitlist' : 'Cancel this booking'}</button></div>
     <div class="card" data-really hidden><p><strong>${b.status === 'waiting' ? 'Leave the waitlist' : `Give back ${esc(b.keeper)}’s spot`} on ${esc(b.when)}?</strong></p><div class="row"><button class="btn btn-red" data-do="cancel">Yes, ${b.status === 'waiting' ? 'leave' : 'cancel it'}</button><button class="btn btn-ghost-dark" data-keep>Keep it</button></div></div>` : ''}
     ${live ? '' : '<div class="row"><a class="btn btn-red" href="/#private">See open times</a></div>'}
     <p class="muted">Questions? Text Laurie at <a href="sms:+19083387026">(908) 338-7026</a>.</p>`);
@@ -49,7 +50,7 @@ main.addEventListener('click', async (e) => {
     return;
   }
   if (!btn.dataset.do) return;
-  try { shown = await press(btn, () => api('booking', { t, action: btn.dataset.do })); last = JSON.stringify(shown); draw(shown); } catch (err) { const p = $('[data-err]'); p.textContent = err.message; p.hidden = false; p.scrollIntoView({ block: 'center' }); }
+  try { shown = await press(btn, () => api('booking', { t, action: btn.dataset.do })); last = JSON.stringify(shown); draw(shown); } catch (err) { if (err.code === 'soon') { load(); return; } const p = $('[data-err]'); p.textContent = err.message; p.hidden = false; p.scrollIntoView({ block: 'center' }); }
 });
 let last = '', shown = null;
 const load = async () => { try { shown = await api('booking', { t }); last = JSON.stringify(shown); draw(shown); } catch (e) { broken(e, load); } };

@@ -11,6 +11,8 @@ import { match, isAuto } from './players.js';
 
 const WAITING_AT_ONCE = 15; // unanswered at one time, so nobody can fill the week with invented ones
 const KEEP = 30 * 24 * HOUR;
+// A family can give back an approved spot on the site until a day before. After that they text Laurie, who can still do it from her page
+export const tooSoon = (s) => +s.starts_at - +clock.now() < 24 * HOUR;
 const LEVELS = { yellow: 'Yellow group', red: 'Red group', black: 'Black group', all: 'All levels' };
 const about = (s) => `${dayAndDate(s.starts_at)}, ${clockTime(s.starts_at)}`;
 const bump = (sql, s) => sql('update slots set rev=rev+1 where id=$1', [s.id]);
@@ -92,6 +94,7 @@ export async function giveBack(id, opts) {
     if (+s.starts_at <= +clock.now()) throw new Say(409, 'late', 'This session has already started.');
     const [b] = await sql('select * from bookings where id=$1', [id]);
     if (!['held', 'confirmed', 'waiting'].includes(b.status)) return null;
+    if (shown(b).status === 'confirmed' && tooSoon(s)) throw new Say(409, 'soon', 'It’s less than 24 hours away. To cancel, text Laurie at (908) 338-7026.'); // a request she hasn't answered can go any time
     await sql("update bookings set status='cancelled', changed_at=$2 where id=$1", [id, clock.now()]);
     await bump(sql, s);
     return b.status;

@@ -236,7 +236,7 @@ ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place.
       const [di, si, w] = btn.dataset.req.split(':');
       const d = pt.days[+di];
       const s = d.sessions[+si];
-      if (pt.booking || (pt.ask && s.id)) { window.PellsHold.open({ ask: !pt.booking, id: s.id, title: `${d.day} ${md(dateOf(d))} · ${s.time}`, sub: `${s.label || LEVELS[lvl(s)]} · ${s.location || d.location}`, waitlist: w === 'w' }, btn); return; }
+      if (pt.booking || (pt.ask && s.id)) { window.PellsHold.open({ ask: !pt.booking, id: s.id, title: `${d.day} ${md(dateOf(d))} · ${s.time}`, sub: `${s.label || LEVELS[lvl(s)]} · ${s.location || d.location}`, waitlist: w === 'w', soon: s.soon }, btn); return; }
       current = { d, s, waitlist: w === 'w', name: s.label || LEVELS[lvl(s)] };
       opener = btn;
       $('[data-book-kind]').textContent = current.waitlist ? 'Join the waitlist' : 'Request a session';
