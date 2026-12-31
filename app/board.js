@@ -186,7 +186,7 @@ function matches(pub) {
     return !!x && x.date === s.date && x.time === s.time && x.level === s.level && (x.label || '') === (s.label || '') && (s.place ? x.location === s.place : [undefined, 'Location to come'].includes(x.location)) && !!x.booked === (s.spots === 0) && x.spots === (s.counted && s.spots ? s.spots : undefined);
   });
 }
-const strip = () => `<p class="live${live === 'wait' ? ' is-wait' : live === 'slow' ? ' is-slow' : ''}" data-live>${live === 'wait' ? 'Checking the parents’ page…' : live === 'slow' ? 'Saved here, but I can’t see it on the parents’ page yet. Still checking.' : `<strong>Live.</strong> Parents see this same list. Checked ${esc(new Date(live).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}`}</p>`;
+const strip = () => `<p class="live${live === 'wait' ? ' is-wait' : live === 'slow' ? ' is-slow' : ''}" data-live>${live === 'wait' ? 'Checking the parents’ page…' : live === 'slow' ? 'Saved here, but I can’t see it on the parents’ page yet. Still checking.' : `<strong>Live.</strong> Parents see this same list. Checked ${esc(new Date(live).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }))}`}</p>`;
 const paint = () => { const el = $('[data-live]'); if (el) el.outerHTML = strip(); };
 async function prove(said) {
   const run = ++proving, t0 = Date.now();
@@ -312,7 +312,7 @@ function unsavedDay() { // she closed the app, or it was updated, before she pre
   if (!d?.edit?.rows || Date.now() - d.at > 24 * 3600_000 || (d.edit.on || d.edit.date) < week.today) { store.set(DAY, ''); return false; }
   edit = d.edit; editing = edit.date; rebase();
   if (!edit || !dirty()) { dropDay(); return false; }
-  view = 'day'; drawDay(); toast('You hadn’t saved this day yet. Your changes are still here.');
+  view = 'day'; drawDay(); $('[data-unsaved]').textContent = 'Not saved yet. Your changes are still here.';
   return true;
 }
 const leaveDay = () => sheet(`<h2>Save ${esc(edit.date === 'new' ? 'this day' : edit.title)}?</h2><p>Your changes aren’t on the site yet.</p><div class="stack"><button class="btn btn-red" data-keepday>Save</button><button class="btn btn-ghost-dark" data-dropday>Leave without saving</button></div>`, {});
@@ -396,8 +396,8 @@ function everyPlace(v) {
 }
 async function saveDay(b) {
   const live = edit.rows.filter(isOn), twice = live.find((r, i) => live.some((x, j) => j > i && x.time === r.time && x.group === r.group));
-  if (twice) { toast('Two times on this day are the same. Change one of them.', { bad: true }); return; }
-  if (edit.date === 'new' && !edit.on) { $('#d-date').focus(); toast('Pick the day first.', { bad: true }); return; }
+  if (twice) { edit.fail = 'Not saved. Two times on this day are the same. Change one of them.'; mark(); return; }
+  if (edit.date === 'new' && !edit.on) { $('#d-date').focus(); edit.fail = 'Pick the day first.'; mark(); return; }
   const ops = dayOps(), date = edit.date === 'new' ? edit.on : edit.date, sent = JSON.stringify(ops);
   if (edit.sent !== sent) { edit.sent = sent; edit.idem = newIdem(); } // the same press sent twice counts once
   edit.fail = '';
