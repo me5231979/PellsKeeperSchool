@@ -275,7 +275,7 @@ ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place.
     // Left open on a screen, the list keeps up with Laurie by itself. It rests after ten minutes with nobody touching the page
     let touched = Date.now();
     ['pointerdown', 'scroll', 'keydown'].forEach((e) => window.addEventListener(e, () => { touched = Date.now(); }, { passive: true }));
-    setInterval(() => { if (!document.hidden && pt.live && !busy() && Date.now() - touched < 600000) load(true); }, 30000);
+    setInterval(() => { if (!document.hidden && pt.live && !busy() && Date.now() - touched < 600000) load(true); }, 4000);
     load().then(() => {
       // A button in the Sunday email lands here with the session it was for
       const want = new URLSearchParams(window.location.search).get('hold');
