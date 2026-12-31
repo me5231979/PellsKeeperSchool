@@ -27,6 +27,7 @@ create index if not exists slots_starts on slots (starts_at);
 alter table slots add column if not exists counted boolean not null default true;  -- false: she just called it open, so the site says Open and no number
 alter table slots add column if not exists was int;                               -- spots it had before it was booked, for when it opens again
 alter table slots add column if not exists waitlist boolean not null default false; -- full, and she'd take a waitlist
+alter table slots add column if not exists gone boolean not null default false;     -- deleted: closed, and off her list too. Undo brings it back; cleared 30 days on
 alter table slots add column if not exists rev int not null default 0;              -- goes up with every change from her page, so two phones can't cross
 
 create table if not exists bookings (

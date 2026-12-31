@@ -363,7 +363,7 @@ export const postWeek = (list, id) => tx(async (sql) => {
 // ---------- What people see ----------
 const slotsFrom = (from, to) => q(`select s.*, count(b.*) filter (where b.status in ${ACTIVE})::int active,
     (array_agg(b.grade order by b.created_at) filter (where b.status in ('held','confirmed') and b.grade is not null))[1] first_grade
-  from slots s left join bookings b on b.slot_id=s.id where s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at`, [from, to]);
+  from slots s left join bookings b on b.slot_id=s.id where not s.gone and s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at`, [from, to]);
 
 // Online booking is its own switch. Without it the site still shows the live schedule, and families ask for a spot the way they do today
 export const bookingOn = () => process.env.BOOKING === 'on';

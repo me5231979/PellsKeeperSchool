@@ -12,11 +12,11 @@ const AHEAD = 60 * 24 * HOUR;
 export const LEFT = `select s.*, count(b.*) filter (where b.status in ${ACTIVE})::int active from slots s left join bookings b on b.slot_id=s.id`;
 export const left = (s, active = s.active) => ({ ...s, active, spots: Math.max(0, s.spots - active) });
 const plain = (s) => ({ id: s.id, rev: s.rev, at: s.starts_at, date: isoDay(s.starts_at), day: dayAndDate(s.starts_at), time: clockTime(s.starts_at), level: s.level, label: s.label, what: s.label || LEVELS[s.level], place: s.place, note: s.note, price: s.price, spots: s.spots, counted: s.counted, was: s.was, waitlist: s.waitlist, closed: s.closed, state: state(s) });
-export const state = (s) => (s.closed ? 'Off the site' : s.spots === 0 ? (s.waitlist ? 'Booked, waitlist' : 'Booked') : !s.counted ? 'Open' : s.spots === 1 ? '1 spot left' : `${s.spots} spots left`);
+export const state = (s) => (s.gone ? 'Deleted' : s.closed ? 'Off the site' : s.spots === 0 ? (s.waitlist ? 'Booked, waitlist' : 'Booked') : !s.counted ? 'Open' : s.spots === 1 ? '1 spot left' : `${s.spots} spots left`);
 
 export async function board() {
   const now = clock.now();
-  const slots = (await q(`${LEFT} where s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at, s.id`, [now, new Date(+now + AHEAD)])).map((s) => left(s));
+  const slots = (await q(`${LEFT} where not s.gone and s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at, s.id`, [now, new Date(+now + AHEAD)])).map((s) => left(s));
   const people = await q("select id, slot_id, status, keeper, grade, parent, phone, added_by, created_at, kind, age, experience, listed, auto, seen_at from bookings where slot_id = any($1) and status in ('held','confirmed','waiting') order by seq", [slots.map((s) => s.id)]);
   const changes = await q('select id, at, what, undone_at from changes where at > $1 order by seq desc limit 12', [new Date(+now - 7 * 24 * HOUR)]);
   return {
@@ -39,7 +39,7 @@ const moment = (date, time) => {
   return at;
 };
 const STALE = () => new Say(409, 'stale', 'Someone changed that session a moment ago. Here’s how it looks now. Nothing else was changed.');
-const COLS = ['starts_at', 'level', 'label', 'note', 'price', 'place', 'spots', 'counted', 'was', 'waitlist', 'closed'];
+const COLS = ['starts_at', 'level', 'label', 'note', 'price', 'place', 'spots', 'counted', 'was', 'waitlist', 'closed', 'gone'];
 const save = async (sql, s, over) => (await sql(`update slots set ${COLS.map((c, i) => `${c}=$${i + 2}`).join(', ')}, rev=rev+1, version=version+1 where id=$1 returning *`, [s.id, ...COLS.map((c) => (c in over ? over[c] : s[c]))]))[0];
 
 // All of it goes through or none of it does. The same press sent twice counts once
@@ -52,7 +52,7 @@ export const apply = (list, id) => tx(async (sql) => {
   const reach = async (slot) => {
     if (now.has(slot)) return now.get(slot);
     const [s] = await sql('select * from slots where id=$1 for update', [String(slot ?? '')]);
-    if (!s) throw new Say(409, 'stale', 'That session isn’t on the list anymore. Nothing was changed.');
+    if (!s || s.gone) throw new Say(409, 'stale', 'That session isn’t on the list anymore. Nothing was changed.');
     if (+s.starts_at <= +clock.now()) throw new Say(409, 'late', 'That session has already started. Nothing was changed.');
     before.set(s.id, s); now.set(s.id, s); had.set(s.id, await activeIn(sql, s.id));
     return s;
@@ -80,6 +80,13 @@ export const apply = (list, id) => tx(async (sql) => {
     const over = {};
     if (d.do === 'set') { const n = count(d.spots), inn = await activeIn(sql, s.id); over.spots = n + inn; over.counted = n === 0 ? s.counted : d.counted !== false; over.was = n === 0 ? (Math.max(0, s.spots - inn) || s.was) : null; if (d.waitlist !== undefined) over.waitlist = d.waitlist === true; } else if (d.do === 'off') over.closed = true;
     else if (d.do === 'on') over.closed = false;
+    else if (d.do === 'delete') { // nobody can be left waiting for an answer she can no longer see
+      over.closed = over.gone = true;
+      for (const b of await sql("select id, status from bookings where slot_id=$1 and status in ('held','waiting')", [s.id])) {
+        await sql("update bookings set status='declined', changed_at=$2 where id=$1", [b.id, clock.now()]);
+        people.push({ id: b.id, was: b.status, now: 'declined' });
+      }
+    }
     else if (d.do === 'edit') {
       if (d.date || d.time) over.starts_at = moment(d.date || isoDay(s.starts_at), d.time || eastTime(s.starts_at));
       if (d.place !== undefined) over.place = checkPlace(d.place);
@@ -91,7 +98,7 @@ export const apply = (list, id) => tx(async (sql) => {
   const pairs = [...now].map(([k, s]) => [before.get(k), s]);
   const plainPairs = [];
   for (const [a, b] of pairs) if (plainly.has(b.id)) plainPairs.push([a && left(a, had.get(b.id)), left(b, await activeIn(sql, b.id))]);
-  const what = [...tales, plainPairs.length > 3 ? `${plainPairs.length} sessions ${list.every((o) => o.do === 'add') ? 'added' : 'changed'}` : plainPairs.map(tell).join('. ')].filter(Boolean).join('. ');
+  const what = [...tales, plainPairs.length > 3 ? `${plainPairs.length} sessions ${list.every((o) => o.do === 'add') ? 'added' : list.every((o) => o.do === 'delete') ? 'deleted' : 'changed'}` : plainPairs.map(tell).join('. ')].filter(Boolean).join('. ');
   await sql('insert into changes (id, at, what, before, after, people) values ($1,$2,$3,$4,$5,$6)', [id, clock.now(), what, JSON.stringify(pairs.map((p) => p[0])), JSON.stringify(pairs.map((p) => p[1])), JSON.stringify(people)]);
   return { id, what };
 });

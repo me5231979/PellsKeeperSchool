@@ -151,7 +151,7 @@ const close = (a, b) => { // one letter off: Zoe and Zoey, Sara and Sarah
   return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
 };
 
-const upcoming = async () => (await q(`${LEFT} where s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at, s.id`, [clock.now(), new Date(+clock.now() + 60 * 24 * HOUR)])).map((s) => left(s));
+const upcoming = async () => (await q(`${LEFT} where not s.gone and s.starts_at > $1 and s.starts_at < $2 group by s.id order by s.starts_at, s.created_at, s.id`, [clock.now(), new Date(+clock.now() + 60 * 24 * HOUR)])).map((s) => left(s));
 const line = (s, to) => ({ when: `${dayAndDate(s.starts_at)}, ${clockTime(s.starts_at)}`, about: s.label || { yellow: 'Yellow group', red: 'Red group', black: 'Black group', all: '' }[s.level], from: state(s), to });
 const weekday = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 const nice = (iso) => `${weekdayOfIso(iso)} ${+iso.slice(5, 7)}/${+iso.slice(8)}`;
@@ -172,6 +172,7 @@ export async function hear(text, picks = []) {
   const push = (op, l) => { const k = JSON.stringify([op.do, op.slot, op.date, op.time, op.person, op.keeper]); if (!done.has(k)) { done.add(k); ops.push({ ...op, line: l }); } };
   const fits = (s, t) => { const c = clockTime(s.starts_at), [, h, m, half] = c.match(/^(\d+)(?::(\d\d))?(am|pm)$/); return +h === t.h && (m || '00') === t.m && (!t.half || half === t.half); };
   const change = (s, verb, o) => {
+    if (verb === 'off' && o.gone) return push({ do: 'delete', slot: s.id, rev: s.rev }, line(s, 'Deleted'));
     if (verb === 'off') return s.closed ? missed.push(`${line(s).when} is already off the site.`) : push({ do: 'off', slot: s.id, rev: s.rev }, line(s, 'Off the site'));
     if (s.closed && verb !== 'open') { missed.push(`${line(s).when} is off the site. Say “open” first to put it back.`); return undefined; }
     if (verb === 'open' && s.closed) return push({ do: 'on', slot: s.id, rev: s.rev }, line(s, state({ ...s, closed: false })));
@@ -267,8 +268,9 @@ export async function hear(text, picks = []) {
     for (const o of others.length || !(ops.length || missed.length) ? orders(others.join('\n'), today) : []) {
       if (o.lost) { missed.push(`I didn’t understand “${o.lost.slice(0, 60)}”.`); continue; }
       let { day } = o;
+      o.gone = o.verb === 'off' && /\bdelete/i.test(o.raw || ''); // “delete” takes it off her list too
       const has = (d) => slots.some((s) => isoDay(s.starts_at) === d);
-      const which = (d, t) => slots.some((s) => isoDay(s.starts_at) === d && (!t || fits(s, t)) && (!s.closed || o.verb === 'open' || o.verb === 'add'));
+      const which = (d, t) => slots.some((s) => isoDay(s.starts_at) === d && (!t || fits(s, t)) && (!s.closed || o.gone || o.verb === 'open' || o.verb === 'add'));
       if (day && o.named) { // only the day's name: next week may be up already
         const later = [1, 2, 3].map((n) => addDays(day, 7 * n)), both = [day, addDays(day, 7)];
         const pick = (list, say) => ask(say, list.map((d) => ({ value: d, label: nice(d) })));
@@ -283,12 +285,12 @@ export async function hear(text, picks = []) {
       const odd = o.verb === 'off' && strange(o.raw);
       if (odd) { missed.push(`I didn’t understand “${odd}”, so I left that session alone.`); continue; }
       if (!o.time) {
-        const list = slots.filter((s) => day && isoDay(s.starts_at) === day && (o.verb === 'open' || !s.closed));
+        const list = slots.filter((s) => day && isoDay(s.starts_at) === day && (o.gone || o.verb === 'open' || !s.closed));
         if (!day) { missed.push('Which session? Say the time too, like “3 pm is booked”.'); continue; }
         if (!list.length) { missed.push(`There’s nothing on the site for ${nice(day)}.`); continue; }
         if (o.place && (!o.verb || o.verb === 'move')) list.forEach((s) => push({ do: 'edit', slot: s.id, rev: s.rev, place: o.place }, line(s, o.place)));
         else if (o.verb === 'move' && o.to?.place) list.forEach((s) => push({ do: 'edit', slot: s.id, rev: s.rev, place: o.to.place }, line(s, o.to.place)));
-        else if (['off', 'full', 'open'].includes(o.verb)) list.filter((s) => (o.verb === 'full' ? s.spots > 0 : o.verb === 'open' ? s.closed || s.spots === 0 : true)).forEach((s) => change(s, o.verb, { whole: true }));
+        else if (['off', 'full', 'open'].includes(o.verb)) list.filter((s) => (o.verb === 'full' ? s.spots > 0 : o.verb === 'open' ? s.closed || s.spots === 0 : true)).forEach((s) => change(s, o.verb, { whole: true, gone: o.gone }));
         else missed.push(`What time on ${nice(day)}?`);
         continue;
       }
