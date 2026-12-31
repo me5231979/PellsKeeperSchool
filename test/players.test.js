@@ -77,7 +77,7 @@ test('on: her player, own group, open spot. Anything else waits for her', async 
   // The number on the site moves when the family's page does, or it would tell a stranger who's on her list
   const left = async () => (await publicWeek()).days.find((x) => x.date === '2027-01-05').sessions.find((x) => x.time === '4pm').spots;
   assert.equal(await left(), 5);
-  at('2027-01-04', '10:09'); assert.equal(await left(), 4); at('2027-01-04', '10:00');
+  at('2027-01-04', '10:19'); assert.equal(await left(), 4); at('2027-01-04', '10:10');
   assert.equal(sent.length, 1);
 });
 
