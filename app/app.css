@@ -195,3 +195,4 @@ html:has(.app) { scroll-behavior: auto; }
 .day-save .btn { width: 100%; min-height: 56px; font-size: 1.125rem; }
 .day-save p { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--gold); color: var(--ink); font-weight: 700; text-align: center; }
 .day-save p.is-bad { background: #8E1717; color: #fff; }
+.day-copy { justify-self: start; margin: 12px 18px 16px; }
