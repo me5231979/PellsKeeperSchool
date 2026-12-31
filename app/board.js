@@ -19,13 +19,13 @@ const pillOf = (s) => (s.closed ? 'pill-off' : s.spots === 0 ? 'pill-booked' : s
 
 // ---------- One line at the bottom that says what happened, with Undo ----------
 let hush;
-function toast(text, { undo, bad } = {}) {
+function toast(text, { undo, bad, good, hold } = {}) {
   $('.toast')?.remove(); clearTimeout(hush);
-  const el = Object.assign(document.createElement('div'), { className: `toast toast-wide${bad ? ' toast-bad' : ''}` });
+  const el = Object.assign(document.createElement('div'), { className: `toast toast-wide${bad ? ' toast-bad' : good ? ' toast-good' : ''}` });
   el.setAttribute('role', bad ? 'alert' : 'status');
   el.innerHTML = `<span>${esc(text)}</span>${undo ? `<button type="button" data-undo="${esc(undo)}">Undo</button>` : ''}`;
   document.body.append(el);
-  hush = setTimeout(() => el.remove(), undo || bad ? 12_000 : 5_000);
+  if (!hold) hush = setTimeout(() => el.remove(), undo || bad ? 15_000 : 5_000);
 }
 
 // ---------- Who's in ----------
@@ -114,8 +114,8 @@ const row = (s, many) => `<li class="tap${s.closed ? ' is-off' : s.spots === 0 ?
     <span class="tap-time">${esc(s.time)}</span><span class="tap-what">${esc(s.what)}${many && !s.closed ? `<small>${esc(s.place || 'No place yet')}</small>` : ''}</span><span class="pill ${pillOf(s)}">${esc(s.state)}</span></button>
   <button type="button" class="tap-more" data-more="${esc(s.id)}" aria-label="${esc(`Change ${s.day}, ${s.time}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>${whoLine(s)}</li>`;
 const day = (list) => {
-  const places = [...new Set(list.filter((s) => !s.closed).map((s) => s.place || 'No place yet'))];
-  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}</p><ul class="taps">${list.map((s) => row(s, places.length > 1)).join('')}</ul></section>`;
+  const places = [...new Set(list.filter((s) => !s.closed).map((s) => s.place || 'No place yet'))], early = +new Date(list[0].at) - PARENTS;
+  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}${early > Date.now() ? `<small>Parents see this day from ${esc(new Date(early).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))}</small>` : ''}</p><ul class="taps">${list.map((s) => row(s, places.length > 1)).join('')}</ul></section>`;
 };
 const changeLine = (l) => `<li><strong>${esc(l.when)}</strong>${l.about ? ` <span class="muted">${esc(l.about)}</span>` : ''}<span class="from-to"><span>${esc(l.from)}</span> <span aria-hidden="true">→</span><span class="sr-only"> to </span> <b>${esc(l.to)}</b></span></li>`;
 const heardCard = () => {
@@ -135,7 +135,7 @@ function draw() {
   document.body.classList.add('is-board');
   const reqs = requests();
   if (navigator.setAppBadge) (reqs.length ? navigator.setAppBadge(reqs.length) : navigator.clearAppBadge()).catch(() => {});
-  show(`<h1>My week</h1>
+  show(`<h1>My week</h1> ${strip()}
     ${bell()}${nextCard()}${reqs.map(card).join('')}${booked().map(autoCard).join('')}
     <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
       ${heard ? '' : `<button class="btn ${reqs.length || next || bell() ? 'btn-dark' : 'btn-red'}" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>`}${heardCard()}</form>
@@ -172,23 +172,56 @@ const keepPlace = (work) => { const y = window.scrollY; work(); window.scrollTo(
 
 // ---------- Sending a change ----------
 let sending = false;
-async function send(ops, { from } = {}) {
+// ---------- Is it really on the site? This reads the same list a parent's phone reads, and compares it with hers ----------
+let live = null, proving = 0; // live: 'wait', 'slow', or the time it was last seen to match
+const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+const PARENTS = 14 * 24 * 3600_000; // parents see two weeks ahead
+function matches(pub) {
+  const on = new Map(pub.days.flatMap((d) => d.sessions.map((x) => [x.id, { ...x, date: d.date }]))), now = Date.now(), mine = new Set(week.slots.map((s) => s.id));
+  if ([...on.keys()].some((id) => !mine.has(id))) return false;
+  return week.slots.every((s) => {
+    const t = +new Date(s.at), x = on.get(s.id);
+    if (t < now + 60_000 || t > now + PARENTS - 60_000) return true;
+    if (s.closed) return !x;
+    return !!x && x.date === s.date && x.time === s.time && x.level === s.level && (x.label || '') === (s.label || '') && (s.place ? x.location === s.place : [undefined, 'Location to come'].includes(x.location)) && !!x.booked === (s.spots === 0) && x.spots === (s.counted && s.spots ? s.spots : undefined);
+  });
+}
+const strip = () => (live ? `<p class="live${live === 'wait' ? ' is-wait' : live === 'slow' ? ' is-slow' : ''}" data-live>${live === 'wait' ? 'Checking the parents’ page…' : live === 'slow' ? 'Saved here, but I can’t see it on the parents’ page yet. Still checking.' : `<strong>Live.</strong> Parents see this same list. Checked ${esc(new Date(live).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}`}</p>` : '');
+const paint = () => { const el = $('[data-live]'); if (el) el.outerHTML = strip(); };
+async function prove(said) {
+  const run = ++proving, t0 = Date.now();
+  live = 'wait'; paint();
+  if (said) toast(`Saved. ${said.what}. Checking the parents’ page…`, { hold: true });
+  while (run === proving && week) {
+    let ok = false;
+    try { const x = await fetch('/api/week', { signal: AbortSignal.timeout(6000) }); ok = x.ok && matches(await x.json()); } catch { /* try again */ }
+    if (run !== proving || !week) return;
+    const took = Date.now() - t0;
+    if (ok) { live = Date.now(); paint(); if (said) toast(`It’s live. ${said.what}. Parents see it now.`, { undo: said.id, good: true }); return; }
+    if (took > 15_000 && live !== 'slow') { live = 'slow'; paint(); if (said) toast('Saved here, but I can’t see it on the parents’ page yet. I’m still checking.', { undo: said.id, bad: true }); }
+    if (took > 180_000) return;
+    await nap(took < 15_000 ? 500 : 5_000);
+    if (took > 6_000 && quiet()) { try { const w = await api('coach'), moved = JSON.stringify(w.slots) !== JSON.stringify(week.slots); if (run === proving && quiet()) { week = w; if (moved) keepPlace(redraw); } } catch { /* the next look */ } } // the other phone may have changed something too
+  }
+}
+async function send(ops, { from, id } = {}) {
   if (sending) return false;
   sending = true; from?.classList.add('is-busy');
   const old = week;
   try {
-    const r = await api('coach', { action: 'do', id: newIdem(), ops });
-    week = r.week; heard = null; picks = []; plan = null; if (view === 'day') { view = 'list'; edit = null; } // the day she had open may be gone now
+    const r = await api('coach', { action: 'do', id: id || newIdem(), ops });
+    week = r.week; heard = null; picks = []; plan = null; if (view === 'day') { view = 'list'; dropDay(); } // the day she had open may be gone now
     afterThat(ops, old);
     if (next && view === 'list') { draw(); window.scrollTo(0, 0); } else keepPlace(redraw);
-    toast(`${r.said.what}.${ops.every((o) => o.do === 'yes') || /(off the site|deleted)$/i.test(r.said.what) ? '' : ' It’s on the site.'}`, { undo: r.said.id });
+    prove(r.said);
     return true;
   } catch (e) { await trouble(e); return false; } finally { sending = false; from?.classList.remove('is-busy'); }
 }
 async function trouble(e) {
   if (e.status === 401) { signin(); return; }
-  if (e.code === 'stale' || e.code === 'late') { heard = null; picks = []; if (view === 'day' && edit.date !== 'new') edit = null; // shows the day as it is now
-    await refresh(); }
+  if (e.code === 'stale' || e.code === 'late') { heard = null; picks = []; await refresh();
+    if (view === 'day' && edit) { edit.fail = e.code === 'late' ? `Not saved. ${e.message}` : 'Not saved. Something on this day changed while you were editing. Your changes are still here. Check them, then tap Save again.'; keepPlace(drawDay); return; } }
+  if (view === 'day' && edit) { edit.fail = e.code === 'offline' ? 'Not saved. There’s no signal. Your changes are still here. Tap Save again when you’re back online.' : `Not saved. ${e.message} Your changes are still here.`; mark(); return; }
   toast(e.code === 'offline' ? GONE : e.message, { bad: true });
 }
 const of = (id) => week.slots.find((s) => s.id === id);
@@ -210,13 +243,7 @@ function more(id) {
     <div class="roster">${s.people.map((p) => `<div class="who"><div><strong>${esc(p.keeper)}</strong><small>${esc([gradeOf(p.grade), p.parent, { held: 'asked', waiting: 'on the waitlist' }[p.status]].filter(Boolean).join(', '))}</small></div><div class="who-do">${p.status === 'waiting' && s.spots > 0 ? `<button class="btn btn-line" type="button" data-take="${esc(p.id)}">Give the spot</button>` : ''}${p.status === 'held' ? '' : `<button class="btn btn-line" type="button" data-leave="${esc(p.id)}">Remove</button>`}</div></div>`).join('')}
       <div class="field"><label for="e-name">Add a player</label><input id="e-name" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="First name"></div><div class="field"><label for="e-tel">Parent’s cell <span class="opt">(only if you want to text them from here)</span></label><input id="e-tel" type="tel" maxlength="40" autocomplete="off" inputmode="tel"></div><p class="error" role="alert" data-joinerr hidden></p>
       ${s.spots > 0 ? '<button class="btn btn-dark" data-join="yes">Add</button>' : '<div class="row"><button class="btn btn-dark" data-join="anyway">Add anyway</button><button class="btn btn-ghost-dark" data-join="wait">Put on the waitlist</button></div>'}</div>
-    <details class="fold"><summary>Change this session</summary><div>
-    <div class="step"><span><strong>Spots left</strong></span><span class="row"><button class="btn btn-line round" type="button" data-n="-1" aria-label="One fewer">−</button><output data-count>${s.counted || s.spots === 0 ? s.spots : 'Open'}</output><button class="btn btn-line round" type="button" data-n="1" aria-label="One more">+</button></span></div>
-    <label class="tick"><input type="checkbox" data-wait${s.waitlist ? ' checked' : ''}><span>When it’s full, offer a waitlist</span></label>
-    <div class="field-row"><div class="field"><label for="e-date">Date</label><input id="e-date" type="date" value="${esc(s.date)}"></div><div class="field"><label for="e-time">Time</label><input id="e-time" type="time" value="${esc(hhmm(s.at))}"></div></div>
-    <div class="field"><label for="e-place">Place</label><input id="e-place" maxlength="80" autocomplete="off" value="${esc(s.place || '')}" placeholder="e.g. Troy Park"></div>
-    ${week.places.length ? `<div class="places">${week.places.map((p) => `<button type="button" class="chip" data-place>${esc(p)}</button>`).join('')}</div>` : ''}
-    <button class="btn btn-red" data-save>Save</button><button class="btn btn-ghost-dark" data-off>Take it off the site</button><button class="btn btn-ghost-dark" data-delete>Delete it</button></div></details>`}`, s);
+    <div class="stack"><button class="btn btn-dark" data-pencil>Change time, place or spots</button><button class="btn btn-ghost-dark" data-off>Take it off the site</button><button class="btn btn-ghost-dark" data-delete>Delete it</button></div>`}`, s);
 }
 const sure = (b, words) => { b.dataset.sure = '1'; b.textContent = words; b.classList.replace('btn-ghost-dark', 'btn-red'); };
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' });
@@ -225,7 +252,6 @@ function sheet(html, s) {
   const d = Object.assign(document.createElement('dialog'), { className: 'sheet board-sheet' });
   d.innerHTML = `<div class="sheet-inner"><button type="button" class="sheet-close" data-shut aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${html}</div>`;
   document.body.append(d);
-  let n = s.counted || s.spots === 0 ? s.spots : null;
   const shut = () => d.close();
   d.addEventListener('close', () => d.remove());
   d.addEventListener('click', async (e) => {
@@ -247,16 +273,9 @@ function sheet(html, s) {
     if (b.dataset.on !== undefined) return go([{ do: 'on', slot: s.id, rev: s.rev }]);
     if (b.dataset.delete !== undefined) return b.dataset.sure ? go([{ do: 'delete', slot: s.id, rev: s.rev }]) : sure(b, `Delete ${s.time} for good? Tap again`);
     if (b.dataset.off !== undefined) return go([{ do: 'off', slot: s.id, rev: s.rev }]);
-    if (b.dataset.place !== undefined) { $('#e-place', d).value = b.textContent; return undefined; }
-    if (b.dataset.n) { n = Math.max(0, Math.min(20, (n ?? (b.dataset.n === '1' ? 0 : 6)) + +b.dataset.n)); $('[data-count]', d).textContent = n; return undefined; }
-    if (b.dataset.save !== undefined) {
-      const ops = [], wait = $('[data-wait]', d).checked, date = $('#e-date', d).value, time = $('#e-time', d).value, place = $('#e-place', d).value.trim();
-      if (n !== null && (n !== s.spots || !s.counted) && !(n === 0 && s.spots === 0) || wait !== s.waitlist) ops.push(set(s, n ?? s.spots, n === null ? s.counted : n === 0 ? s.counted : true, wait));
-      const edit = { ...(date !== s.date || time !== hhmm(s.at) ? { date, time } : {}), ...(place !== (s.place || '') ? { place } : {}) };
-      if (Object.keys(edit).length) ops.push({ do: 'edit', slot: s.id, rev: s.rev, ...edit });
-      if (!ops.length) return shut();
-      return go(ops);
-    }
+    if (b.dataset.pencil !== undefined) { shut(); startDay(s.date); return undefined; }
+    if (b.dataset.keepday !== undefined) { shut(); await saveDay($('.day-save [type=submit]')); return undefined; }
+    if (b.dataset.dropday !== undefined) { shut(); dropDay(); view = 'list'; draw(); window.scrollTo(0, 0); return undefined; }
     return undefined;
   });
   d.showModal();
@@ -264,16 +283,50 @@ function sheet(html, s) {
 
 // ---------- One day, from the pencil: change anything on it, then Save once ----------
 let edit = null, editing = null; // what's on the screen, and which day
+// What she had typed stays on this phone until it's saved or she lets it go, whatever happens to the app meanwhile
+const DAY = 'pks-day';
+const dirty = () => !!edit && (edit.date === 'new' ? !!edit.touched : dayOps().length > 0);
+const dropDay = () => { edit = null; store.set(DAY, ''); };
+function mark() {
+  if (!edit) return;
+  const d = dirty(), bar = $('.day-save'), say = $('[data-unsaved]');
+  store.set(DAY, d ? JSON.stringify({ edit: { ...edit, fail: '' }, at: Date.now() }) : '');
+  if (!bar) return;
+  bar.classList.toggle('is-dirty', d);
+  say.textContent = edit.fail || (d ? 'Not saved yet' : ''); say.classList.toggle('is-bad', !!edit.fail); say.hidden = !say.textContent;
+}
+// The day changed underneath her: take what's new, keep what she typed
+function rebase() {
+  if (!edit) return;
+  edit.rows = edit.rows.filter((r) => !r.id || of(r.id)).map((r) => {
+    if (!r.id) return r;
+    const now = rowOf(of(r.id)).base, out = { ...r, base: now };
+    for (const k of Object.keys(now)) if (r[k] === r.base[k]) out[k] = now[k];
+    return out;
+  });
+  if (edit.date !== 'new' && !edit.rows.length) dropDay();
+}
+function startDay(date) { edit = null; editing = date; view = 'day'; drawDay(); window.scrollTo(0, 0); }
+function unsavedDay() { // she closed the app, or it was updated, before she pressed Save
+  let d; try { d = JSON.parse(store.get(DAY) || 'null'); } catch { d = null; }
+  if (!d?.edit?.rows || Date.now() - d.at > 24 * 3600_000 || (d.edit.on || d.edit.date) < week.today) { store.set(DAY, ''); return false; }
+  edit = d.edit; editing = edit.date; rebase();
+  if (!edit || !dirty()) { dropDay(); return false; }
+  view = 'day'; drawDay(); toast('You hadn’t saved this day yet. Your changes are still here.');
+  return true;
+}
+const leaveDay = () => sheet(`<h2>Save ${esc(edit.date === 'new' ? 'this day' : edit.title)}?</h2><p>Your changes aren’t on the site yet.</p><div class="stack"><button class="btn btn-red" data-keepday>Save</button><button class="btn btn-ghost-dark" data-dropday>Leave without saving</button></div>`, {});
 const NAMES = { all: 'All levels', yellow: 'Yellow, gr. 3 to 5', red: 'Red, gr. 6 to 8', black: 'Black, gr. 9 to 12' };
 const spotsOf = (s) => (s.spots === 0 ? (s.waitlist ? '0w' : '0') : s.counted ? String(s.spots) : 'open');
 const nextHour = (rows) => { const last = rows.map((x) => x.time).filter(Boolean).sort().at(-1); return last ? `${String(Math.min(21, +last.slice(0, 2) + 1)).padStart(2, '0')}${last.slice(2)}` : '16:00'; };
 const isOn = (r) => !r.off && !r.gone;
 const newRow = (rows) => ({ time: nextHour(rows), group: rows.at(-1)?.group.split('|')[0] || 'all', spots: 'open', place: rows.at(-1)?.place || '' });
+const rowOf = (s) => { const base = { time: hhmm(s.at), group: s.label ? `${s.level}|${s.label}` : s.level, spots: spotsOf(s), place: s.place || '', off: s.closed }; return { id: s.id, ...base, base }; };
 function openDay(date) {
   editing = date;
   const list = date === 'new' ? [] : week.slots.filter((s) => s.date === date);
   if (date !== 'new' && !list.length) { edit = null; return false; }
-  const rows = list.map((s) => ({ id: s.id, time: hhmm(s.at), group: s.label ? `${s.level}|${s.label}` : s.level, spots: spotsOf(s), place: s.place || '', off: s.closed }));
+  const rows = list.map(rowOf);
   edit = { date, on: '', title: list[0]?.day || 'Add a day', rows: rows.length ? rows : [newRow([])] };
   return true;
 }
@@ -300,7 +353,8 @@ function drawDay() {
     <form class="stack" data-dayform>${edit.date === 'new' ? `<div class="card"><div class="field"><label for="d-date">Which day?</label><input id="d-date" type="date" required min="${esc(week.today)}" value="${esc(edit.on)}"></div></div>` : ''}
       ${edit.rows.filter(isOn).length > 1 ? `<div class="card ed-all"><label><span>Place for the whole day</span>${placePick(edit.typing ? edit.all || '' : dayPlace(), 'all', edit.typing)}</label></div>` : ''}
       <section class="card"><ul class="eds">${edit.rows.map(editRow).join('')}</ul><button type="button" class="btn btn-ghost-dark" data-another>+ Add a time</button></section>
-      <button type="submit" class="btn btn-red day-save">Save</button>${edit.date === 'new' ? '' : '<button type="button" class="btn btn-ghost-dark" data-wipe>Delete this whole day</button>'}</form>`);
+      <div class="day-save"><p data-unsaved role="status" hidden></p><button type="submit" class="btn btn-red">Save</button></div>${edit.date === 'new' ? '' : '<button type="button" class="btn btn-ghost-dark" data-wipe>Delete this whole day</button>'}</form>`);
+  mark();
 }
 function dayOps() {
   const off = [], ch = [], add = [], date = edit.date === 'new' ? edit.on : edit.date;
@@ -310,12 +364,13 @@ function dayOps() {
     const s = of(r.id);
     if (r.gone) { off.push({ do: 'delete', slot: s.id, rev: s.rev }); continue; }
     if (r.off) continue; // it was off already, and she left it there
-    if (s.closed) ch.push({ do: 'on', slot: s.id, rev: s.rev });
-    if (r.spots !== spotsOf(s)) {
+    const was = r.base;
+    if (was.off) ch.push({ do: 'on', slot: s.id, rev: s.rev });
+    if (r.spots !== was.spots) {
       const n = parseInt(r.spots, 10);
       ch.push(n === 0 ? set(s, 0, s.counted, r.spots === '0w') : set(s, r.spots === 'open' ? Math.max(5, s.was || 0, s.spots) : n, r.spots !== 'open', s.spots === 0 ? false : undefined));
     }
-    const e = { ...(r.time !== hhmm(s.at) ? { date: s.date, time: r.time } : {}), ...(place !== (s.place || '') ? { place } : {}), ...(level !== s.level || label !== (s.label || '') ? { level, label } : {}) };
+    const e = { ...(r.time !== was.time ? { date: s.date, time: r.time } : {}), ...(place !== was.place ? { place } : {}), ...(r.group !== was.group ? { level, label } : {}) };
     if (Object.keys(e).length) ch.push({ do: 'edit', slot: s.id, rev: s.rev, ...e });
   }
   return [...off, ...ch, ...add];
@@ -342,9 +397,13 @@ function everyPlace(v) {
 async function saveDay(b) {
   const live = edit.rows.filter(isOn), twice = live.find((r, i) => live.some((x, j) => j > i && x.time === r.time && x.group === r.group));
   if (twice) { toast('Two times on this day are the same. Change one of them.', { bad: true }); return; }
-  const ops = dayOps(), date = edit.date === 'new' ? edit.on : edit.date;
-  if (ops.length && !await press(b, () => send(ops), 'Saving…')) return;
-  view = 'list'; edit = null; draw();
+  if (edit.date === 'new' && !edit.on) { $('#d-date').focus(); toast('Pick the day first.', { bad: true }); return; }
+  const ops = dayOps(), date = edit.date === 'new' ? edit.on : edit.date, sent = JSON.stringify(ops);
+  if (edit.sent !== sent) { edit.sent = sent; edit.idem = newIdem(); } // the same press sent twice counts once
+  edit.fail = '';
+  if (ops.length && !await press(b, () => send(ops, { id: edit.idem }), 'Saving…')) { mark(); return; }
+  if (!ops.length) toast('Nothing was changed.');
+  view = 'list'; dropDay(); draw();
   if (next) window.scrollTo(0, 0); else $(`[data-day="${date}"]`)?.closest('.day').scrollIntoView({ block: 'center' });
 }
 
@@ -412,19 +471,20 @@ document.addEventListener('click', async (e) => {
   else if (d.addthem !== undefined) { const f = found, t = pasted; found = null; pasted = ''; if (!await setting(b, { action: 'players', text: t }, 'Added to your list.')) { found = f; pasted = t; keepPlace(redraw); } }
   else if (d.strike) { if (b.dataset.sure) await setting(b, { action: 'player', id: d.strike, remove: true }, 'Removed.'); else { b.dataset.sure = '1'; b.textContent = 'Sure?'; } }
   else if (d.nextdone !== undefined) { next = null; keepPlace(draw); }
-  else if (d.day) { edit = null; editing = d.day; view = 'day'; drawDay(); window.scrollTo(0, 0); }
+  else if (d.day) startDay(d.day);
   else if (d.drop) { const r = edit.rows[+d.drop]; if (r.id) r.gone = true; else edit.rows.splice(+d.drop, 1); keepPlace(drawDay); }
   else if (d.back) { const r = edit.rows[+d.back]; if (r.gone) r.gone = false; else r.off = false; keepPlace(drawDay); }
   else if (d.wipe !== undefined) {
     const all = week.slots.filter((s) => s.date === edit.date), inn = all.flatMap((s) => (s.closed ? [] : s.people)).length;
     if (!d.sure) sure(b, `Delete all of ${edit.title}${inn ? `, with ${inn} ${inn === 1 ? 'player' : 'players'} in it` : ''}? Tap again`);
-    else if (await press(b, () => send(all.map((s) => ({ do: 'delete', slot: s.id, rev: s.rev }))), 'Deleting…')) { view = 'list'; edit = null; draw(); window.scrollTo(0, 0); }
+    else if (await press(b, () => send(all.map((s) => ({ do: 'delete', slot: s.id, rev: s.rev }))), 'Deleting…')) { view = 'list'; dropDay(); draw(); window.scrollTo(0, 0); }
   }
-  else if (d.another !== undefined) { edit.rows.push(newRow(edit.rows)); keepPlace(drawDay); $$('.ed [data-f=time]').at(-1).focus({ preventScroll: true }); }
+  else if (d.another !== undefined) { edit.touched = true; edit.rows.push(newRow(edit.rows)); keepPlace(drawDay); $$('.ed [data-f=time]').at(-1).focus({ preventScroll: true }); }
   else if (d.tap) await tap(d.tap, b);
   else if (d.more) more(d.more);
-  else if (d.undo) { b.disabled = true; try { const r = await api('coach', { action: 'undo', id: d.undo }); week = r.week; next = null; keepPlace(redraw); toast('Undone. The site is back to how it was.'); } catch (x) { b.disabled = false; await trouble(x); } }
-  else if (d.go) { view = d.go; found = null; plan = null; heard = null; picks = []; redraw(); window.scrollTo(0, 0); }
+  else if (d.undo) { b.disabled = true; try { const r = await api('coach', { action: 'undo', id: d.undo }); week = r.week; next = null; keepPlace(redraw); await prove({ what: 'Undone', id: '' }); } catch (x) { b.disabled = false; await trouble(x); } }
+  else if (d.go && view === 'day' && dirty()) leaveDay();
+  else if (d.go) { dropDay(); view = d.go; found = null; plan = null; heard = null; picks = []; redraw(); window.scrollTo(0, 0); }
   else if (d.pick !== undefined) { picks.push(d.pick); await ask(b); }
   else if (d.never !== undefined) { heard = null; picks = []; keepPlace(draw); }
   else if (d.yes !== undefined) { const was = said; said = ''; if (!await press(b, () => send(heard.ops.map(({ line, ...o }) => o)), 'Changing it…')) { said = was; const t = $('#tell'); if (t && !t.value) t.value = was; } }
@@ -450,7 +510,7 @@ async function ask(btn) {
     if (heard.now) { const { ops } = heard; said = ''; heard = null; picks = []; await send(ops.map(({ line, ...o }) => o)); return; } // “approve” is the answer
     keepPlace(draw); $('[data-heard]')?.scrollIntoView({ block: 'nearest' }); } catch (x) { await trouble(x); }
 }
-main.addEventListener('change', (e) => { if (e.target.dataset?.where !== undefined) { wherever(e.target.dataset.where, e.target.value); return; } const id = e.target.dataset?.group; if (id) setting({ textContent: '' }, { action: 'player', id, level: e.target.value }, 'Group changed.'); });
+main.addEventListener('change', (e) => { if (e.target.dataset?.where !== undefined) { edit.touched = true; wherever(e.target.dataset.where, e.target.value); mark(); return; } const id = e.target.dataset?.group; if (id) setting({ textContent: '' }, { action: 'player', id, level: e.target.value }, 'Group changed.'); });
 main.addEventListener('submit', async (e) => {
   if (!week || week.booking) return;
   const f = e.target, b = $('[type=submit]', f);
@@ -469,17 +529,23 @@ main.addEventListener('submit', async (e) => {
   }
 });
 main.addEventListener('keydown', (e) => { if (e.target.id === 'tell' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
-main.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f && edit) { if (e.target.dataset.i === 'all') everyPlace(e.target.value); else edit.rows[+e.target.dataset.i][f] = e.target.value; } if (e.target.id === 'd-date') edit.on = e.target.value; if (e.target.id === 'tell') said = e.target.value; if (e.target.id === 'week') store.set(TYPED, e.target.value); });
+main.addEventListener('input', (e) => { const f = e.target.dataset?.f; if (f && edit) { edit.touched = true; if (e.target.dataset.i === 'all') everyPlace(e.target.value); else edit.rows[+e.target.dataset.i][f] = e.target.value; } if (e.target.id === 'd-date') { edit.on = e.target.value; edit.touched = true; } if (edit && view === 'day') { edit.fail = ''; mark(); } if (e.target.id === 'tell') said = e.target.value; if (e.target.id === 'week') store.set(TYPED, e.target.value); });
 
 // ---------- Staying right ----------
 async function refresh() {
-  try { const w = await api('coach'), look = (x) => JSON.stringify([x?.slots, x?.changes, x?.alerts, x?.auto]), same = look(w) === look(week); week = w; if (w.booking) window.location.reload(); else if (!same) keepPlace(redraw); return true; } catch (e) { if (e.status === 401) signin(); return false; }
+  try { const w = await api('coach'), look = (x) => JSON.stringify([x?.slots, x?.changes, x?.alerts, x?.auto]), same = look(w) === look(week); week = w; rebase(); if (w.booking) window.location.reload(); else if (!same) { keepPlace(redraw); if (view === 'list') prove(); } return true; } catch (e) { if (e.status === 401) signin(); return false; }
 }
 const showAsked = () => { const el = asked && document.getElementById(`r-${asked}`); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('is-new'); } else if (asked) toast('That one has been answered or changed already.'); asked = null; };
-navigator.serviceWorker?.addEventListener('message', async (e) => { if (e.data?.open !== undefined) { asked = e.data.open; if (view !== 'list') view = 'list'; if (week) { await refresh(); showAsked(); } } else if (quiet()) refresh(); });
+navigator.serviceWorker?.addEventListener('message', async (e) => { if (e.data?.open !== undefined) { if (view === 'day' && dirty()) { toast('A request is waiting. Save this day first, then you’ll see it at the top.'); return; } asked = e.data.open; if (view !== 'list') view = 'list'; if (week) { await refresh(); showAsked(); } } else if (quiet()) refresh(); });
 setInterval(() => { if (!document.hidden && quiet()) refresh(); }, 30_000);
 const quiet = () => week && !week.booking && !sending && view === 'list' && !heard && !$('dialog[open], details[open]') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && quiet()) refresh(); });
+// A newer version of this page is picked up by itself, but only while she's just looking at the list
+let version = null;
+const newer = async () => { try { const t = (await fetch('/app/board.js', { method: 'HEAD', cache: 'no-store' })).headers.get('etag'); if (version && t && t !== version && quiet() && !$('.toast') && !next) window.location.reload(); else version ||= t; } catch { /* later */ } };
+newer(); setInterval(() => { if (!document.hidden) newer(); }, 60_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) newer(); });
+window.addEventListener('beforeunload', (e) => { if (view === 'day' && week && dirty()) e.preventDefault(); });
 const line = () => { document.body.classList.toggle('is-offline', !navigator.onLine); };
 window.addEventListener('offline', line);
 window.addEventListener('online', async () => { line(); if (quiet()) await refresh(); });
@@ -512,7 +578,8 @@ async function open() {
   if (week.booking) { (await import('./coach.js')).start({ week }); return; }
   if (key && onHome) window.history.replaceState(null, '', '/coach');
   if (key && !onHome && /iPhone|iPad/.test(navigator.userAgent)) { addHome(); return; }
-  draw(); line();
+  if (asked || !unsavedDay()) draw();
+  line(); prove();
   if (asked) { window.history.replaceState(null, '', '/coach'); showAsked(); }
   ready();
 }

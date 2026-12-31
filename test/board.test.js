@@ -166,7 +166,7 @@ test('the site keeps its own file until the first week is posted, and after that
   assert.deepEqual(await publicWeek(), { live: true, days: [] }); // the page says “Ask for this week’s times”
   at('2027-01-04', '10:00');
   const r = await fetch(`${HOME}/api/week`);
-  assert.match(r.headers.get('vercel-cdn-cache-control'), /max-age=5, stale-if-error=1209600/);
+  assert.match(r.headers.get('vercel-cdn-cache-control'), /max-age=1, stale-if-error=1209600/);
 });
 
 const post = (data, cookie = '', headers = {}) => fetch(`${HOME}/api/coach`, { method: 'POST', headers: { 'content-type': 'application/json', origin: HOME, cookie, ...headers }, body: JSON.stringify(data) });
