@@ -178,7 +178,8 @@ async function send(ops, { from } = {}) {
   const old = week;
   try {
     const r = await api('coach', { action: 'do', id: newIdem(), ops });
-    week = r.week; heard = null; picks = []; plan = null; afterThat(ops, old);
+    week = r.week; heard = null; picks = []; plan = null; if (view === 'day') { view = 'list'; edit = null; } // the day she had open may be gone now
+    afterThat(ops, old);
     if (next && view === 'list') { draw(); window.scrollTo(0, 0); } else keepPlace(redraw);
     toast(`${r.said.what}.${ops.every((o) => o.do === 'yes') || /(off the site|deleted)$/i.test(r.said.what) ? '' : ' It’s on the site.'}`, { undo: r.said.id });
     return true;
