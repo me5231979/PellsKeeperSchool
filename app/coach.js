@@ -1,5 +1,5 @@
 // Laurie's week: answer bookings, see who's in, fix a session, post the week, and check on the Sunday email.
-import { $, $$, esc, main, LEVEL, phone, newIdem, api, press, show, broken } from './kit.js';
+import { $, $$, esc, main, LEVEL, phone, newIdem, api, press, show, broken, say } from './kit.js';
 
 let week = null;
 let draft = null;   // the week being read and checked before it's posted
@@ -22,8 +22,7 @@ const contact = (p) => [p.phone && `<a href="sms:${esc(p.phone)}">${esc(phone(p.
 const toast = (text) => {
   $('.toast')?.remove();
   const el = Object.assign(document.createElement('p'), { className: 'toast', textContent: text });
-  el.setAttribute('role', 'status');
-  document.body.append(el);
+  document.body.append(el); say(text);
   setTimeout(() => el.remove(), 4500);
 };
 
@@ -150,7 +149,7 @@ const fail = (from, x) => {
   if (x.status === 401) { signin(); return; }
   const box = from.closest('form,.slot-body,section,details')?.querySelector('[data-err]') || from.closest('.slot-body')?.querySelector('[data-err]') || $('[data-err]');
   if (!box) { toast(x.message); return; }
-  box.textContent = x.message; box.hidden = false; box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  box.textContent = x.message; box.hidden = false; box.scrollIntoView({ block: 'center' });
 };
 const act = async (btn, data, done) => {
   try {
@@ -166,7 +165,7 @@ let sure = null; // a press that can't be taken back asks once more
 const twice = (btn, words) => {
   if (sure === btn) { sure = null; return true; }
   if (sure) sure.textContent = sure.dataset.was;
-  sure = btn; btn.dataset.was = btn.textContent; btn.textContent = words;
+  sure = btn; btn.dataset.was = btn.textContent; btn.textContent = words; say(words);
   setTimeout(() => { if (sure === btn) { sure = null; btn.textContent = btn.dataset.was; } }, 10000);
   return false;
 };

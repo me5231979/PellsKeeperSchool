@@ -23,6 +23,14 @@
     setTimeout(() => { btn.textContent = btn.dataset.label; }, 1800);
   };
 
+  const say = (text) => { const el = $('[data-say]'); el.textContent = ''; setTimeout(() => { el.textContent = text; }, 60); }; // for screen readers
+  // Counts two presses in Vercel's page counter: opening ACTIVE to register, and opening a request. No names, nothing typed
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  document.addEventListener('click', (e) => {
+    const hit = e.target.closest('a[href*="campscui.active.com"], [data-req]');
+    if (hit) window.va('event', { name: hit.dataset.req ? 'Request opened' : 'Register clicked' });
+  });
+
   // Header shadow on scroll
   const header = $('[data-header]');
   const onScroll = () => header.classList.toggle('is-scrolled', window.scrollY > 8);
@@ -42,9 +50,13 @@
     if (e.key === 'Escape' && list.classList.contains('is-open')) { setNav(false); toggle.focus(); }
   });
 
+  // Tabbing out of the open menu closes it, so nothing is hidden behind it
+  list.addEventListener('focusout', (e) => { if (e.relatedTarget && e.relatedTarget !== toggle && !list.contains(e.relatedTarget)) setNav(false); });
+
   // Copy buttons (e.g. contact email)
   $$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
-    flash(b, (await copyText(b.dataset.copy)) ? 'Copied' : 'Press Ctrl+C');
+    const words = (await copyText(b.dataset.copy)) ? 'Copied' : 'Press Ctrl+C';
+    flash(b, words); say(words);
   }));
 
   // ---------- Private training schedule ----------
@@ -173,7 +185,7 @@ ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place.
         day.classList.toggle('is-dim', !none && shown === 0);
       });
     };
-    levelChips.forEach((c) => c.addEventListener('click', () => applyLevel(c.dataset.level)));
+    levelChips.forEach((c) => c.addEventListener('click', () => { applyLevel(c.dataset.level); const n = $$('.pt-session:not([hidden])', ptGrid).length; say(`${n} session${n === 1 ? '' : 's'} shown`); }));
     $$('[data-pt-go]').forEach((b) => b.addEventListener('click', () => {
       if (!b.dataset.to) return;
       shown = b.dataset.to; draw();
@@ -354,7 +366,7 @@ ${d.location ? `<p class="pt-loc">${PIN}<span>${split(d) ? 'More than one place.
     });
     if (upcoming.length) empty.hidden = shown > 0;
   };
-  $$('[data-filter]').forEach((b) => b.addEventListener('click', () => applyFilter(b.dataset.filter)));
+  $$('[data-filter]').forEach((b) => b.addEventListener('click', () => { applyFilter(b.dataset.filter); const n = camps.filter((c) => !c.hidden).length; say(`${n} camp${n === 1 ? '' : 's'} shown`); }));
   applyFilter('all');
 
   // Camp details from each card: data-date, data-time "09:00-12:00", data-repeat "daily:2" | "weekly:SU:2027-03-14"

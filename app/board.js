@@ -1,6 +1,6 @@
 // Laurie's page. A tap marks a time booked, a sentence does the same, and both show on the site within seconds.
 // When online booking is switched on, this hands over to the full week in coach.js.
-import { $, $$, esc, main, newIdem, api, press, show, phone } from './kit.js';
+import { $, $$, esc, main, newIdem, api, press, show, phone, say } from './kit.js';
 
 const url = new URL(window.location.href);
 let key = url.searchParams.get('setup');
@@ -23,9 +23,9 @@ let hush;
 function toast(text, { undo, bad, good, hold } = {}) {
   $('.toast')?.remove(); clearTimeout(hush);
   const el = Object.assign(document.createElement('div'), { className: `toast toast-wide${bad ? ' toast-bad' : good ? ' toast-good' : ''}` });
-  el.setAttribute('role', bad ? 'alert' : 'status');
+  el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'What happened');
   el.innerHTML = `<span>${esc(text)}</span>${undo ? `<button type="button" data-undo="${esc(undo)}">Undo</button>` : ''}`;
-  document.body.append(el);
+  document.body.append(el); say(text, bad);
   if (!hold) hush = setTimeout(() => el.remove(), undo || bad ? 15_000 : 5_000);
 }
 
@@ -112,12 +112,12 @@ const bell = () => {
 
 // ---------- The list ----------
 const row = (s, many) => `<li class="tap${s.closed ? ' is-off' : s.spots === 0 ? ' is-booked' : ''}">
-  <button type="button" class="tap-main" data-tap="${esc(s.id)}" aria-label="${esc(`${s.day}, ${s.time}, ${s.what}. ${s.state}. ${s.closed ? 'Tap to put it back.' : s.spots === 0 ? 'Tap to open it.' : 'Tap to mark it booked.'}`)}">
-    <span class="tap-time">${esc(s.time)}</span><span class="tap-what">${esc(s.what)}${many && !s.closed ? `<small>${esc(s.place || 'No place yet')}</small>` : ''}</span><span class="pill ${pillOf(s)}">${esc(s.state)}</span></button>
+  <button type="button" class="tap-main" data-tap="${esc(s.id)}">
+    <span class="tap-time">${esc(s.time)}</span> <span class="tap-what">${esc(s.what)}${many && !s.closed ? ` <small>${esc(s.place || 'No place yet')}</small>` : ''}</span> <span class="pill ${pillOf(s)}">${esc(s.state)}</span><span class="sr-only">. ${esc(s.day)}. ${s.closed ? 'Tap to put it back.' : s.spots === 0 ? 'Tap to open it.' : 'Tap to mark it booked.'}</span></button>
   <button type="button" class="tap-more" data-more="${esc(s.id)}" aria-label="${esc(`Change ${s.day}, ${s.time}`)}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>${whoLine(s)}</li>`;
 const day = (list) => {
   const places = [...new Set(list.filter((s) => !s.closed).map((s) => s.place || 'No place yet'))], early = +new Date(list[0].at) - PARENTS;
-  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}${early > Date.now() ? `<small>Parents see this day from ${esc(new Date(early).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))}</small>` : ''}</p><ul class="taps">${list.map((s) => row(s, places.length > 1)).join('')}</ul>${places.length ? `<button type="button" class="btn btn-line day-copy" data-copyday="${esc(list[0].date)}" aria-label="${esc(`Duplicate ${list[0].day}`)}">Duplicate this day</button>` : ''}</section>`;
+  return `<section class="card day"><h3>${esc(list[0].day)}${list[0].date === week.today ? ' <small>Today</small>' : ''}</h3><button type="button" class="day-edit" data-day="${esc(list[0].date)}" aria-label="${esc(`Edit ${list[0].day}`)}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span></button><p class="day-place">${esc(places.join(' · ') || 'Nothing on the site')}${early > Date.now() ? `<small>Parents see this day from ${esc(new Date(early).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))}</small>` : ''}</p><ul class="taps">${list.map((s) => row(s, places.length > 1)).join('')}</ul>${places.length ? `<button type="button" class="btn btn-line day-copy" data-copyday="${esc(list[0].date)}" aria-label="${esc(`Duplicate this day, ${list[0].day}`)}">Duplicate this day</button>` : ''}</section>`;
 };
 const changeLine = (l) => `<li><strong>${esc(l.when)}</strong>${l.about ? ` <span class="muted">${esc(l.about)}</span>` : ''}<span class="from-to"><span>${esc(l.from)}</span> <span aria-hidden="true">→</span><span class="sr-only"> to </span> <b>${esc(l.to)}</b></span></li>`;
 const heardCard = () => {
@@ -146,7 +146,7 @@ function draw() {
   if (navigator.setAppBadge) (reqs.length ? navigator.setAppBadge(reqs.length) : navigator.clearAppBadge()).catch(() => {});
   show(`<h1>My week</h1> ${strip()}
     ${bell()}${nextCard()}${reqs.map(card).join('')}${booked().map(autoCard).join('')}
-    <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
+    <form class="card tell" data-tell><label for="tell">Say or type a change</label><textarea id="tell" required rows="2" maxlength="600" placeholder="add Emma to Monday 4 pm" enterkeyhint="go" autocomplete="off">${esc(said)}</textarea>
       ${heard ? '' : `<button class="btn ${reqs.length || next || bell() ? 'btn-dark' : 'btn-red'}" type="submit">Check it</button><p class="muted">“3 pm is booked”, “Emma cancelled Monday”, “approve”. To talk, tap the box, then the microphone on your keyboard.</p>`}${heardCard()}</form>
     ${weekNav(sun)}${days.length ? `<p class="hint">Tap a time when it’s booked. Tap the pencil to change a day.</p>${days.map(day).join('')}` : `<div class="card"><p><strong>Nothing is up for this week yet.</strong>${week.slots.some((s) => !s.closed) ? '' : ' Families see “Ask for this week’s times”.'}</p><button type="button" class="btn btn-red" data-build="${sun}">Put up this week</button></div>`}
     <div class="stack"><button type="button" class="btn btn-ghost-dark" data-day="new">Add a day</button><button type="button" class="btn btn-dark" data-go="week">Put up a new week</button><button type="button" class="btn btn-dark" data-go="email"${week.slots.some((s) => !s.closed) ? '' : ' disabled'}>Email families</button><a class="btn btn-ghost-dark" href="/#private">See it on the site</a><button type="button" class="btn btn-ghost-dark" data-go="settings">Settings</button></div>
@@ -165,7 +165,7 @@ function drawSettings() {
       ${found ? `${found.players.length ? `<p><strong>Add these?</strong></p><ul class="lines">${found.players.map((p) => `<li><strong>${esc(p.keeper)}</strong> <span class="muted">${esc(phone(p.phone))}</span><span class="from-to"><b>${esc(p.level ? GROUP[p.level] : 'No group, so always waits for you')}</b></span></li>`).join('')}</ul>` : ''}
         ${found.skipped.length ? `<div class="say say-bad"><p>I need a name and a phone number in these:</p>${found.skipped.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}
         <div class="row">${found.players.length ? `<button type="button" class="btn btn-red" data-addthem>Add ${found.players.length === 1 ? 'player' : `all ${found.players.length}`}</button>` : ''}<button type="button" class="btn btn-ghost-dark" data-fixthem>Fix it</button></div>`
-      : `<form data-players><div class="field"><label for="players">Add players, one on each line</label><textarea id="players" rows="4" maxlength="29000" autocomplete="off" placeholder="Emma Smith, Yellow, 410-555-0123\nLeo Park, Red, 410-555-0177">${esc(pasted)}</textarea></div><button class="btn btn-dark" type="submit">Check it</button><p class="muted">Name, group, parent’s cell.</p></form>`}
+      : `<form data-players><div class="field"><label for="players">Add players, one on each line</label><textarea id="players" required rows="4" maxlength="29000" autocomplete="off" placeholder="Emma Smith, Yellow, 410-555-0123\nLeo Park, Red, 410-555-0177">${esc(pasted)}</textarea></div><button class="btn btn-dark" type="submit">Check it</button><p class="muted">Name, group, parent’s cell.</p></form>`}
       ${n ? `<div class="roster">${week.players.map((p) => `<div class="who"><div><strong>${esc(p.keeper)}</strong><small>${esc(phone(p.phone))}</small></div><div class="who-do"><select aria-label="${esc(`${p.keeper}’s group`)}" data-group="${esc(p.id)}">${[['', 'No group'], ['yellow', 'Yellow'], ['red', 'Red'], ['black', 'Black']].map(([v, t]) => `<option value="${v}"${(p.level || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select><button class="btn btn-line" type="button" data-strike="${esc(p.id)}">Remove</button></div></div>`).join('')}</div>` : ''}</section>
     ${week.alerts?.on ? '<button type="button" class="btn btn-ghost-dark" data-ring>Send me a test alert</button>' : ''}
     ${phones()}`);
@@ -255,16 +255,17 @@ function more(id) {
   sheet(`<p class="muted">${esc(s.day)}</p><h2>${esc(s.time)} <small>${esc(s.what)}</small></h2>
     ${s.closed ? '<div class="stack"><button class="btn btn-red" data-on>Put it back on the site</button><button class="btn btn-ghost-dark" data-delete>Delete it</button></div>' : `
     <div class="roster">${s.people.map((p) => `<div class="who"><div><strong>${esc(p.keeper)}</strong><small>${esc([gradeOf(p.grade), p.parent, { held: 'asked', waiting: 'on the waitlist' }[p.status]].filter(Boolean).join(', '))}</small></div><div class="who-do">${p.status === 'waiting' && s.spots > 0 ? `<button class="btn btn-line" type="button" data-take="${esc(p.id)}">Give the spot</button>` : ''}${p.status === 'held' ? '' : `<button class="btn btn-line" type="button" data-leave="${esc(p.id)}">Remove</button>`}</div></div>`).join('')}
-      <div class="field"><label for="e-name">Add a player</label><input id="e-name" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="First name"></div><div class="field"><label for="e-tel">Parent’s cell <span class="opt">(only if you want to text them from here)</span></label><input id="e-tel" type="tel" maxlength="40" autocomplete="off" inputmode="tel"></div><p class="error" role="alert" data-joinerr hidden></p>
+      <div class="field"><label for="e-name">Add a player</label><input id="e-name" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="First name"></div><div class="field"><label for="e-tel">Parent’s cell <span class="opt">(only if you want to text them from here)</span></label><input id="e-tel" type="tel" maxlength="40" autocomplete="off" inputmode="tel"></div><p class="error" id="e-err" role="alert" data-joinerr hidden></p>
       ${s.spots > 0 ? '<button class="btn btn-dark" data-join="yes">Add</button>' : '<div class="row"><button class="btn btn-dark" data-join="anyway">Add anyway</button><button class="btn btn-ghost-dark" data-join="wait">Put on the waitlist</button></div>'}</div>
     <div class="stack"><button class="btn btn-dark" data-pencil>Change time, place or spots</button><button class="btn btn-ghost-dark" data-off>Take it off the site</button><button class="btn btn-ghost-dark" data-delete>Delete it</button></div>`}`, s);
 }
-const sure = (b, words) => { b.dataset.sure = '1'; b.textContent = words; b.classList.replace('btn-ghost-dark', 'btn-red'); };
+const sure = (b, words) => { b.dataset.sure = '1'; b.textContent = words; b.classList.replace('btn-ghost-dark', 'btn-red'); say(words); };
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' });
 function sheet(html, s) {
   $('dialog.board-sheet')?.remove();
   const d = Object.assign(document.createElement('dialog'), { className: 'sheet board-sheet' });
-  d.innerHTML = `<div class="sheet-inner"><button type="button" class="sheet-close" data-shut aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${html}</div>`;
+  d.setAttribute('aria-labelledby', 'board-sheet-h');
+  d.innerHTML = `<div class="sheet-inner"><button type="button" class="sheet-close" data-shut aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${html.replace('<h2>', '<h2 id="board-sheet-h">')}<p class="sr-only" role="status" data-sheetsay></p></div>`;
   document.body.append(d);
   const shut = () => d.close();
   d.addEventListener('close', () => d.remove());
@@ -280,8 +281,9 @@ function sheet(html, s) {
     if (b.dataset.take) return go([{ do: 'give', person: b.dataset.take }]);
     if (b.dataset.join) {
       const keeper = $('#e-name', d).value.trim(), tel = $('#e-tel', d).value.trim(), err = $('[data-joinerr]', d);
-      if (!keeper) { $('#e-name', d).focus(); return undefined; }
-      if (tel && tel.replace(/\D/g, '').length < 10) { err.textContent = 'Check the phone number, or leave it empty.'; err.hidden = false; return undefined; }
+      const wrong = (id, words) => { const el = $(id, d); ['#e-name', '#e-tel'].forEach((x) => { $(x, d).removeAttribute('aria-invalid'); $(x, d).removeAttribute('aria-describedby'); }); el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'e-err'); err.textContent = words; err.hidden = false; el.focus(); return undefined; };
+      if (!keeper) return wrong('#e-name', 'Type the player’s first name.');
+      if (tel && tel.replace(/\D/g, '').length < 10) return wrong('#e-tel', 'Check the phone number, or leave it empty.');
       return go([{ do: 'join', slot: s.id, keeper, ...(tel && { phone: tel }), ...(b.dataset.join === 'yes' ? {} : { over: b.dataset.join }) }]);
     }
     if (b.dataset.on !== undefined) return go([{ do: 'on', slot: s.id, rev: s.rev }]);
@@ -308,11 +310,11 @@ const dropDay = () => { edit = null; store.set(DAY, ''); };
 function mark() {
   if (!edit) return;
   if (edit.wk) { keepWeek(); const p = $('[data-unsaved]'); if (p) { p.textContent = edit.fail || ''; p.classList.toggle('is-bad', !!edit.fail); p.hidden = !edit.fail; } return; }
-  const d = dirty(), bar = $('.day-save'), say = $('[data-unsaved]');
+  const d = dirty(), bar = $('.day-save'), note = $('[data-unsaved]');
   store.set(DAY, d ? JSON.stringify({ edit: { ...edit, fail: '' }, at: Date.now() }) : '');
   if (!bar) return;
   bar.classList.toggle('is-dirty', d);
-  say.textContent = edit.fail || (d ? 'Not saved yet' : ''); say.classList.toggle('is-bad', !!edit.fail); say.hidden = !say.textContent;
+  note.textContent = edit.fail || (d ? 'Not saved yet' : ''); note.classList.toggle('is-bad', !!edit.fail); note.hidden = !note.textContent;
 }
 // The day changed underneath her: take what's new, keep what she typed
 function rebase() {
@@ -561,7 +563,7 @@ function drawPaste() {
   const p = plan;
   const list = p && [...p.ops.map((o, i) => ({ o, i, kind: 'op' })), ...p.extra.map((o, i) => ({ o, i, kind: 'extra' }))];
   show(`<button type="button" class="link back" data-go="list">Back to my week</button><h1>Paste your list</h1>
-    ${!p ? `<form class="card" data-read><div class="field"><label for="week">Paste or say it the way you write it to families</label><textarea id="week" maxlength="19000" placeholder="Tuesday Troy Park\n4pm HS room for 3\n5pm open\n6pm booked waitlist\nWednesday Covenant Park\n4pm elementary room for 2">${esc(store.get(TYPED))}</textarea></div><button class="btn btn-red" type="submit">Check it</button><p class="muted">Start a new line for each day and each time. You see the list before anything goes up.</p></form>`
+    ${!p ? `<form class="card" data-read><div class="field"><label for="week">Paste or say it the way you write it to families</label><textarea id="week" required maxlength="19000" placeholder="Tuesday Troy Park\n4pm HS room for 3\n5pm open\n6pm booked waitlist\nWednesday Covenant Park\n4pm elementary room for 2">${esc(store.get(TYPED))}</textarea></div><button class="btn btn-red" type="submit">Check it</button><p class="muted">Start a new line for each day and each time. You see the list before anything goes up.</p></form>`
     : `${p.ops.length ? `<div class="card"><h2>Check this first</h2><ul class="lines">${p.ops.map((o) => changeLine(o.line)).join('')}</ul>${p.same ? `<p class="muted">${p.same} more ${p.same === 1 ? 'is' : 'are'} already on the site like this.</p>` : ''}</div>` : `<div class="card"><p>${p.same ? 'All of that is already on the site.' : 'I couldn’t find any times in that. Put the day on its own line, then one time on each line under it.'}</p></div>`}
       ${p.extra.length ? `<div class="card card-gold"><h3>On the site, but not in your list</h3><p>Tick any that should come off.</p>${p.extra.map((o, i) => `<label class="tick"><input type="checkbox" data-extra="${i}"><span>${esc(o.line.when)}${o.line.about ? `, ${esc(o.line.about)}` : ''}: ${esc(o.line.from)}</span></label>`).join('')}</div>` : ''}
       ${p.skipped.length ? `<div class="card card-alert"><h3>I left these lines out</h3><ul class="lines plain">${p.skipped.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
@@ -640,12 +642,12 @@ document.addEventListener('click', async (e) => {
   else if (d.auto !== undefined) { b.disabled = true; try { const r = await api('coach', { action: 'auto', on: !week.auto }); week = r.week; keepPlace(redraw); $('[data-auto]').focus(); toast(week.auto ? 'On. Your players are booked right away.' : 'Off. Every request waits for you.'); } catch (x) { b.disabled = false; await trouble(x); } }
   else if (d.fixthem !== undefined) { found = null; keepPlace(redraw); $('#players').focus(); }
   else if (d.addthem !== undefined) { const f = found, t = pasted; found = null; pasted = ''; if (!await setting(b, { action: 'players', text: t }, 'Added to your list.')) { found = f; pasted = t; keepPlace(redraw); } }
-  else if (d.strike) { if (b.dataset.sure) await setting(b, { action: 'player', id: d.strike, remove: true }, 'Removed.'); else { b.dataset.sure = '1'; b.textContent = 'Sure?'; } }
+  else if (d.strike) { if (b.dataset.sure) await setting(b, { action: 'player', id: d.strike, remove: true }, 'Removed.'); else { b.dataset.sure = '1'; b.textContent = 'Sure?'; say('Sure? Press Remove again.'); } }
   else if (d.nextdone !== undefined) { next = null; keepPlace(draw); }
   else if (d.day) startDay(d.day);
   else if (d.copyday) copySheet(d.copyday);
-  else if (d.drop) { edit.touched = true; const r = edit.rows[+d.drop]; if (r.id) r.gone = true; else edit.rows.splice(+d.drop, 1); keepPlace(drawDay); }
-  else if (d.back) { const r = edit.rows[+d.back]; if (r.gone) r.gone = false; else r.off = false; keepPlace(drawDay); }
+  else if (d.drop) { edit.touched = true; const r = edit.rows[+d.drop]; if (r.id) r.gone = true; else edit.rows.splice(+d.drop, 1); keepPlace(drawDay); ($(`[data-back="${d.drop}"]`) || $(`[data-drop="${d.drop}"]`) || $('[data-another]')).focus({ preventScroll: true }); }
+  else if (d.back) { const r = edit.rows[+d.back]; if (r.gone) r.gone = false; else r.off = false; keepPlace(drawDay); $(`[data-drop="${d.back}"]`)?.focus({ preventScroll: true }); }
   else if (d.wipe !== undefined) {
     const all = week.slots.filter((s) => s.date === edit.date), inn = all.flatMap((s) => (s.closed ? [] : s.people)).length;
     if (!d.sure) sure(b, `Delete all of ${edit.title}${inn ? `, with ${inn} ${inn === 1 ? 'player' : 'players'} in it` : ''}? Tap again`);
@@ -676,18 +678,18 @@ document.addEventListener('click', async (e) => {
     if (await press(b, () => send(ops), 'Posting…')) { store.set(TYPED, ''); view = 'list'; draw(); window.scrollTo(0, 0); } else if (week && view === 'paste') { plan = keep; }
   } else if (d.week) { emailWeek = d.week; drawEmail(); }
   else if (d.mail !== undefined) window.location.href = `mailto:?subject=${encodeURIComponent($('#m-sub').value)}${d.mail === 'full' ? `&body=${encodeURIComponent(plainMail(mailText()).replace(/\n/g, '\r\n'))}` : ''}`;
-  else if (d.copymail !== undefined) { const ok = await copyMail(mailText()), say = $('[data-mailsay]'); say.hidden = false; say.textContent = ok ? 'Copied. Now open a new email, click in the message, and paste.' : 'That didn’t copy. Use “Open it already written” below.'; b.textContent = ok ? '1. Copied' : '1. Copy the email'; const go = $('[data-mail=new]'); if (ok) { b.classList.replace('btn-red', 'btn-ghost-dark'); go.classList.replace('btn-ghost-dark', 'btn-red'); } }
+  else if (d.copymail !== undefined) { const ok = await copyMail(mailText()), note = $('[data-mailsay]'); note.hidden = false; note.textContent = ok ? 'Copied. Now open a new email, click in the message, and paste.' : 'That didn’t copy. Use “Open it already written” below.'; b.textContent = ok ? '1. Copied' : '1. Copy the email'; const go = $('[data-mail=new]'); if (ok) { b.classList.replace('btn-red', 'btn-ghost-dark'); go.classList.replace('btn-ghost-dark', 'btn-red'); } }
   else if (d.invite !== undefined) { try { const r = await press(b, () => api('coach', { action: 'invite' })); week = r.week; keepPlace(redraw); const f = $$('.fold-card').at(-1); f.open = true; $('[data-link]').hidden = false; $('[data-url]').textContent = r.link; } catch (x) { await trouble(x); } }
   else if (d.share !== undefined) { const link = $('[data-url]').textContent; if (navigator.share) navigator.share({ url: link }).catch(() => {}); else toast(await copy(link) ? 'Copied.' : 'Press and hold the link to copy it.'); }
   else if (d.copylink !== undefined) toast(await copy($('[data-url]').textContent) ? 'Copied.' : 'Press and hold the link to copy it.');
-  else if (d.switchoff) { if (b.dataset.sure) { try { const r = await api('coach', { action: 'switchoff', id: d.switchoff }); week = r.week; keepPlace(redraw); toast('Switched off. That phone can’t change the site now.'); } catch (x) { await trouble(x); } } else { b.dataset.sure = '1'; b.textContent = 'Sure? Tap again'; } }
+  else if (d.switchoff) { if (b.dataset.sure) { try { const r = await api('coach', { action: 'switchoff', id: d.switchoff }); week = r.week; keepPlace(redraw); toast('Switched off. That phone can’t change the site now.'); } catch (x) { await trouble(x); } } else { b.dataset.sure = '1'; b.textContent = 'Sure? Tap again'; say('Sure? Tap again'); } }
 });
 async function ask(btn) {
   $('.toast')?.remove(); // the last change's Undo has nothing to do with this one
   try {
     heard = await press(btn, () => api('coach', { action: 'hear', text: said, picks }));
     if (heard.now) { const { ops } = heard; said = ''; heard = null; picks = []; await send(ops.map(({ line, ...o }) => o)); return; } // “approve” is the answer
-    keepPlace(draw); $('[data-heard]')?.scrollIntoView({ block: 'nearest' }); } catch (x) { await trouble(x); }
+    keepPlace(draw); const h = $('[data-heard]'); if (h) { h.tabIndex = -1; h.style.outline = 'none'; h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); } } catch (x) { await trouble(x); }
 }
 main.addEventListener('change', (e) => { if (e.target.dataset?.where !== undefined) { edit.touched = true; wherever(e.target.dataset.where, e.target.value); mark(); return; } const id = e.target.dataset?.group; if (id) setting({ textContent: '' }, { action: 'player', id, level: e.target.value }, 'Group changed.'); });
 main.addEventListener('submit', async (e) => {

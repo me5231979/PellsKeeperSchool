@@ -22,7 +22,11 @@ window.PellsHold = (() => {
     $('[data-h-kinds]').hidden = !now.ask;
     dlg.querySelectorAll('[data-h-for]').forEach((el) => { el.hidden = !el.dataset.hFor.split(' ').includes(k); });
   };
-  form.addEventListener('change', (e) => { if (e.target.name === 'kind') { fit(); tell(''); const el = NEEDS[kind()].map((n) => form.elements[n]).find((x) => !x.value); if (el) el.focus({ preventScroll: true }); } });
+  // A tap on Returning or New moves on to the first box. The arrow keys only choose, so a keyboard can go past one to the other
+  let tapped = false;
+  $('[data-h-kinds]').addEventListener('pointerdown', () => { tapped = true; });
+  form.addEventListener('keydown', () => { tapped = false; });
+  form.addEventListener('change', (e) => { if (e.target.name === 'kind') { fit(); tell(''); if (!tapped) return; const el = NEEDS[kind()].map((n) => form.elements[n]).find((x) => !x.value); if (el) el.focus({ preventScroll: true }); } });
 
   // The small version: the answer shows on the family's own page, so this phone remembers which ones are theirs
   const MINE = 'pks-asks';
